@@ -102,6 +102,8 @@ export default function App() {
   // Free camera: orbit, pan and zoom by hand, enabled in every view at once.
   const [freeCamera, setFreeCamera] = useState(true);
   const [dockOpen, setDockOpen] = useState(true);
+  // Same curtain behaviour as the bottom docks, but for the top bar.
+  const [topBarOpen, setTopBarOpen] = useState(true);
   const [terminalTextOpen, setTerminalTextOpen] = useState(false);
   const [exportingKind, setExportingKind] = useState<'suite' | 'panel' | 'room' | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
@@ -422,8 +424,14 @@ export default function App() {
         }}
       />
 
-      {/* Minimal Top Bar */}
-      <header className="pointer-events-none absolute top-0 left-0 right-0 z-10 flex items-center justify-between gap-4 px-5 py-4">
+      {/* Top bar under the same curtain as the bottom docks: the row of views,
+          modes and exports slides up, leaving only its tab on screen. */}
+      <header
+        className={`pointer-events-none absolute top-0 left-0 right-0 z-10 flex flex-col items-center gap-1 px-5 pt-4 transition-transform duration-200 ease-out ${
+          topBarOpen ? 'translate-y-0' : '-translate-y-[calc(100%-30px)]'
+        }`}
+      >
+        <div className="pointer-events-none flex w-full items-center justify-between gap-4">
         <div className="pointer-events-auto flex flex-col">
           <h1 className="text-[18px] font-semibold tracking-tight text-[#f4efe7] leading-tight whitespace-nowrap">
             {asr33Enabled
@@ -677,6 +685,25 @@ export default function App() {
             </>
           )}
         </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setTopBarOpen((v) => !v)}
+          className="pointer-events-auto flex items-center gap-1.5 px-3.5 py-1 text-[11px] font-medium text-[#cfd5df] bg-[#111720]/95 hover:text-white border border-white/12 rounded-b-md cursor-pointer"
+        >
+          {topBarOpen ? (
+            <>
+              <ChevronUp className="w-3.5 h-3.5" />
+              <span>Скрыть виды и режимы</span>
+            </>
+          ) : (
+            <>
+              <ChevronDown className="w-3.5 h-3.5" />
+              <span>Виды и режимы</span>
+            </>
+          )}
+        </button>
       </header>
 
       {/* Collapsible Bottom Operator Dock (solid opaque surface, zero backdrop-filter over WebGL) */}

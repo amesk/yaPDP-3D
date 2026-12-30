@@ -4,6 +4,7 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- feat: the whole top bar — view switcher, mode toggles and GLB export buttons — now collapses under the same curtain as the bottom docks, leaving a "Виды и режимы" tab on screen
 - feat: global "Свободная камера" toggle in the top bar allows or forbids free orbit, pan and zoom in every view, while view switching and camera fly-overs keep working
 - fix: the dark plate behind the cabinet drawer gaps now stands clear of the carcass front and flanks, so the gaps stop flickering between shadow and olive steel
 - test: cabinet regression check (the gap plate stays proud of the carcass front and inside its flanks)
