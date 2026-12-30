@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DESK_HEIGHT, LAYOUT, transformLocalToWorld } from '../src/scene/roomLayout';
+import {
+  DESK_HEIGHT,
+  LAYOUT,
+  ROOM_CEILING,
+  transformLocalToWorld,
+} from '../src/scene/roomLayout';
 import { ASR33_PRESET_VIEWS } from '../src/scene/views/asr33Presets';
 import { LP11_PRESET_VIEWS } from '../src/scene/views/lp11Presets';
 import { PDP11_PRESET_VIEWS } from '../src/scene/views/pdp11Presets';
@@ -214,4 +219,11 @@ test('unknown view id falls back to the room overview', () => {
   const pose = resolveView('unknown.view' as ViewId, dockedCtx);
   const room = resolveView('room', dockedCtx);
   assert.deepEqual(pose, room);
+});
+
+test('room overview camera sits at human eye height under the ceiling', () => {
+  const pose = resolveView('room', dockedCtx);
+  assert.ok(pose.pos[1] >= 1.4 && pose.pos[1] <= 1.9, `eye height ${pose.pos[1]}`);
+  assert.ok(pose.pos[1] < ROOM_CEILING.level, 'camera must stay under the ceiling');
+  assert.ok(Math.abs(pose.pos[1] - pose.target[1]) < 1.0, 'look stays near level');
 });

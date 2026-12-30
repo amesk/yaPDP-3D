@@ -4,6 +4,8 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- fix: the room overview camera now stands at human eye height inside the room instead of rising above the suspended ceiling and looking through the roof
+- test: regression check for the room overview camera sitting at human eye height below the ceiling
 - change: VT52 keyboard faceplate, the right option bay and its protruding document shelf strip now use the dark matte DEC crinkle enamel finish (charcoal color + bump) instead of the odd brown mottled texture
 - fix: LP11 output basket guide rails now hook over the top-rear cabinet edge and stay behind the rear face instead of cutting through the housing and the rear nameplate
 - fix: LP11 paper stripe and tractor pin hole rhythm is unified across the printed web, the curved feed/output strips and the top sheet of the output stack — one-row-tall stripes alternate per line, and pin holes sit one per line with a diameter of 0.6 line height
