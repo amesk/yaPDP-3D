@@ -22,3 +22,10 @@ test('VT52 and VT100 demo buffers identify their own models', () => {
   assert.ok(createDemoBuffer().lines[0].includes('DEC VT52'));
   assert.ok(createVT100DemoBuffer().lines[0].includes('DEC VT100'));
 });
+
+test('VT52 and VT100 demo headers keep the complete [80x24 MODE] badge', () => {
+  // The badge sits at the right edge of the 80-column raster; a longer header
+  // would be truncated by padLine and lose its closing bracket.
+  assert.ok(createDemoBuffer().lines[0].includes('[80x24 MODE]'));
+  assert.ok(createVT100DemoBuffer().lines[0].includes('[80x24 MODE]'));
+});

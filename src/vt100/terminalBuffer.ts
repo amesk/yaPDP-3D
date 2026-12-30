@@ -77,7 +77,7 @@ function buildDemoBuffer(sampleLines: string[]): TerminalState {
 
 export function createVT100DemoBuffer(): TerminalState {
   return buildDemoBuffer([
-    'DEC VT100 (1978) — yaPDP 3D Companion Terminal                       [80x24 MODE]',
+    'DEC VT100 (1978) — yaPDP 3D Companion Terminal                      [80x24 MODE]',
     '--------------------------------------------------------------------------------',
     '',
     '  PDP-11/70  ·  RT-11 / UNIX V6 / RSX-11M READY',

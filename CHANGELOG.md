@@ -4,6 +4,9 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- fix: the VT52 and VT100 screen no longer draws a faint rectangular outline around the 80x24 text field, so the characters sit directly on the phosphor background
+- fix: the VT100 demo header fits the 80-column raster, so the trailing "[80x24 MODE]" badge shows its closing bracket instead of being cut off
+- test: terminal buffer regression check that both VT52 and VT100 demo headers keep the complete "[80x24 MODE]" badge
 - fix: the desk mug handle stands as a vertical grip loop on the side of the cup instead of a ring yawed sideways into the wall
 - test: desk mug handle regression check (vertical loop, sideways opening, tube still sunk into the ceramic wall)
 - fix: the collapsed room dock leaves only its chevron tab on screen — the actions plate no longer peeks out below it

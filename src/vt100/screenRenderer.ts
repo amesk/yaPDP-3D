@@ -99,11 +99,8 @@ export function renderCrtScreen(
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, CRT_CANVAS_WIDTH, CRT_CANVAS_HEIGHT);
 
-  // Subtle active-raster border
-  ctx.strokeStyle = pal.dimGrid;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(PAD_X - 8, PAD_Y - 8, ACTIVE_W + 16, ACTIVE_H + 16);
-
+  // No drawn outline around the active raster: on a real CRT the characters sit
+  // directly on the phosphor background without a rectangular frame.
   if (showGridGuide) {
     ctx.strokeStyle = pal.dimGrid;
     ctx.lineWidth = 1;
