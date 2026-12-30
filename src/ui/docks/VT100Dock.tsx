@@ -47,7 +47,7 @@ export function VT100Dock({ ctrl, dockOpen, onToggleDock }: VT100DockProps) {
   } = ctrl;
 
   return (
-    <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 flex flex-col items-center px-3 pb-3">
+    <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-30 flex flex-col items-center px-3 pb-3">
       <div
         className={`pointer-events-auto w-full max-w-[1160px] transition-transform duration-200 ease-out ${
           dockOpen ? 'translate-y-0' : 'translate-y-[calc(100%-30px)]'

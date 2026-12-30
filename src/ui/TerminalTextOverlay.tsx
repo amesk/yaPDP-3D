@@ -15,8 +15,9 @@ interface TerminalTextOverlayProps {
 
 /**
  * Full-viewport flat CRT text mode for VT52 and VT100: zero 3D perspective
- * distortion or glare, authentic phosphor palette, blinking block cursor,
- * subtle scanlines, and phosphor glow synced live with the 3D terminal buffer.
+ * distortion or glare, authentic phosphor palette, blinking block cursor and
+ * phosphor glow synced live with the 3D terminal buffer. Scanlines belong to
+ * the 3D CRT tube only and are intentionally not drawn here.
  */
 export function TerminalTextOverlay({
   title,
@@ -110,7 +111,7 @@ export function TerminalTextOverlay({
         onClick={(e) => e.stopPropagation()}
         className="relative flex flex-col w-full h-full max-w-[1440px] rounded-xl overflow-hidden border border-white/15 bg-[#111418] shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
       >
-        {/* Flat undistorted CRT raster with phosphor glow, scanlines and blinking block cursor */}
+        {/* Flat undistorted raster with phosphor text/background colours and blinking block cursor */}
         <div
           ref={screenRef}
           onClick={handleScreenClick}
@@ -193,15 +194,6 @@ export function TerminalTextOverlay({
               })}
             </pre>
           </div>
-
-          {/* Subtle horizontal CRT scanlines over the entire flat surface */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              backgroundImage: `repeating-linear-gradient(to bottom, rgba(0, 0, 0, ${pal.scanlineAlpha}) 0px, rgba(0, 0, 0, ${pal.scanlineAlpha}) 1px, transparent 1px, transparent 3px)`,
-            }}
-          />
 
           {/* Gentle outer vignette for authentic phosphor tube depth */}
           <div

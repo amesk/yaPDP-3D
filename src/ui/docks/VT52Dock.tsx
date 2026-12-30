@@ -8,10 +8,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { VT_COLS, VT_ROWS } from '../../vt100/terminalBuffer';
-import { PHOSPHORS, PhosphorType } from '../../vt100/screenRenderer';
 import type { VT52ControllerApi } from '../../state/useVT52Controller';
-
-const PHOSPHOR_LIST: PhosphorType[] = ['p4-white', 'p31-green', 'p3-amber'];
 
 interface VT52DockProps {
   ctrl: VT52ControllerApi;
@@ -33,7 +30,6 @@ export function VT52Dock({ ctrl, dockOpen, onToggleDock }: VT52DockProps) {
   const {
     terminal,
     inputText,
-    phosphor,
     showGridGuide,
     showKeypad,
     soundEnabled,
@@ -44,7 +40,7 @@ export function VT52Dock({ ctrl, dockOpen, onToggleDock }: VT52DockProps) {
   } = ctrl;
 
   return (
-    <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 flex flex-col items-center px-3 pb-3">
+    <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-30 flex flex-col items-center px-3 pb-3">
       <div
         className={`pointer-events-auto w-full max-w-[1160px] transition-transform duration-200 ease-out ${
           dockOpen ? 'translate-y-0' : 'translate-y-[calc(100%-30px)]'
@@ -169,11 +165,11 @@ export function VT52Dock({ ctrl, dockOpen, onToggleDock }: VT52DockProps) {
               </div>
             </section>
 
-            {/* ZONE 3: Phosphor, Keypad Configuration, Audio & Export Status */}
+            {/* ZONE 3: Chassis, Keypad Configuration, Audio & Export Status */}
             <section className="flex flex-col justify-between gap-2.5 min-w-0">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-semibold text-[#eceae4] whitespace-nowrap">
-                  Люминофор и корпус
+                  Корпус
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -197,23 +193,6 @@ export function VT52Dock({ ctrl, dockOpen, onToggleDock }: VT52DockProps) {
                     {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
                   </button>
                 </div>
-              </div>
-
-              <div className="flex items-center gap-1 p-0.5 rounded-md bg-[#0f1115] border border-white/10">
-                {PHOSPHOR_LIST.map((pId) => (
-                  <button
-                    key={pId}
-                    type="button"
-                    onClick={() => ctrl.setPhosphor(pId)}
-                    className={`flex-1 py-1 text-[11px] font-medium rounded whitespace-nowrap transition-colors cursor-pointer ${
-                      phosphor === pId
-                        ? 'bg-[#2a2f38] text-[#f1efe9]'
-                        : 'text-[#8e95a0] hover:text-[#d5d8de]'
-                    }`}
-                  >
-                    {PHOSPHORS[pId].label.replace('P4 ', '').replace('P31 ', '').replace('P3 ', '')}
-                  </button>
-                ))}
               </div>
 
               <div className="flex items-center justify-between gap-2 text-[11px]">

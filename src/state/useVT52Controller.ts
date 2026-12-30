@@ -46,6 +46,7 @@ export interface VT52ControllerApi {
   // ----- state -----
   terminal: TerminalState;
   inputText: string;
+  /** Fixed to the P4 white phosphor the VT52 shipped with. */
   phosphor: PhosphorType;
   showGridGuide: boolean;
   showKeypad: boolean;
@@ -60,7 +61,6 @@ export interface VT52ControllerApi {
   // ----- actions -----
   handleTerminalInputChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   handleTerminalInputKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
-  setPhosphor: (phosphor: PhosphorType) => void;
   toggleGridGuide: () => void;
   toggleSound: () => void;
   toggleKeypad: () => void;
@@ -90,7 +90,8 @@ export function useVT52Controller({
 
   const [terminal, setTerminal] = useState<TerminalState>(() => createDemoBuffer());
   const [inputText, setInputText] = useState('');
-  const [phosphor, setPhosphor] = useState<PhosphorType>('p4-white');
+  // The VT52 used a white phosphor only; the colour is not user-selectable.
+  const phosphor: PhosphorType = 'p4-white';
   const [showGridGuide, setShowGridGuide] = useState(false);
   const [showKeypad, setShowKeypad] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -344,7 +345,6 @@ export function useVT52Controller({
     // actions
     handleTerminalInputChange,
     handleTerminalInputKeyDown,
-    setPhosphor,
     toggleGridGuide: () => setShowGridGuide((g) => !g),
     toggleSound: () => setSoundEnabled((s) => !s),
     toggleKeypad: () => setShowKeypad((v) => !v),
