@@ -876,13 +876,20 @@ export function buildVT100Terminal(
   baseMesh.receiveShadow = true;
   chassis.add(baseMesh);
 
-  // Crisp dark horizontal parting seam wrapping ENTIRE perimeter at y = 0.109
+  // Crisp dark horizontal parting seam wrapping ENTIRE perimeter at y = 0.109.
+  // The band must stay strictly proud of BOTH shells, otherwise it lands on
+  // their planes and z-fights as a flickering dark stripe. Outer planes of the
+  // neighbours (bevel included): upper clamshell rear z = -0.180, sides
+  // x = +-0.228; lower base rear z = -0.179, front z = 0.155, sides x = +-0.229.
+  // Keeping the band at 0.461 x 0.339 centred on z = -0.0125 puts its rear at
+  // -0.182, its front at 0.157 and its sides at +-0.2305: 1.5 to 3 mm outside
+  // every neighbouring face, so no plane is shared.
   const seamBand = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.456, 0.005, 0.336)),
+    trackGeo(new THREE.BoxGeometry(0.461, 0.005, 0.339)),
     matDarkMatte,
   );
   seamBand.name = 'Chassis_Parting_Seam';
-  seamBand.position.set(0, 0.109, -0.012);
+  seamBand.position.set(0, 0.109, -0.0125);
   chassis.add(seamBand);
 
   // Part A: RIGHT SOLID TAN FRONT/REAR PANEL (iconic blank sloped panel on right 32%!)

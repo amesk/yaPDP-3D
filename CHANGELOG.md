@@ -4,6 +4,7 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- fix: the VT100 parting seam band now clears the upper shell and the lower base on every side, so the dark stripe between the two enclosure halves stops flickering on the rear, the front and the flanks
 - feat: computer room night lighting re-graded for depth — a thinner cool fill, a stronger warm key from the windows, a colder rim and a dimmer ceiling lamp level, with the image-based fill pulled down, so every rack gets a lit face and a shadow face
 - feat: the key light casts a soft PCF penumbra in the room and the solo studio scenes, so the shadow edge of the equipment fades instead of cutting a hard line
 - feat: floor contact shadows under every device, electrical cabinet, tape library and operator chair, taken from the shared LAYOUT and ROOM_PROPS anchors, so the equipment sits on the raised floor instead of floating
