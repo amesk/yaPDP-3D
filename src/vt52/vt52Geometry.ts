@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCrinkleTextures } from '../pdp11/panelTextures';
 import { createCrtGlassMaterial } from '../scene/crtGlassMaterial';
 import {
   VT52_KEY_UNIT,
@@ -787,35 +788,6 @@ function createPebbleBumpTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createDarkPanelTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#332d29';
-  ctx.fillRect(0, 0, size, size);
-
-  let seed = 521975;
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  for (let i = 0; i < 4500; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const s = 1 + rand() * 2.2;
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,245,230,0.025)' : 'rgba(0,0,0,0.06)';
-    ctx.fillRect(x, y, s, s);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
-  return tex;
-}
-
 /**
  * Exact "[digital] decscope" badge matching the front/side photos!
  */
@@ -1074,7 +1046,16 @@ export function buildVT52Terminal(
   };
 
   const pebbleBump = trackTex(createPebbleBumpTexture());
-  const darkPanelTex = trackTex(createDarkPanelTexture());
+  // Dark charcoal crinkle enamel for the keyboard faceplate and the right option bay,
+  // matching the DEC crinkle finish used on the PDP-11 rack panels.
+  const crinkle = createCrinkleTextures();
+  const crinkleColorTex = trackTex(crinkle.colorMap);
+  const crinkleBumpTex = trackTex(crinkle.bumpMap);
+  // ExtrudeGeometry UVs are in metres, so scale the repeat to keep the same physical
+  // grain size as the rack crinkle panels (~0.24 m tile).
+  const crinkleRepeat = 4.2;
+  crinkleColorTex.repeat.set(crinkleRepeat, crinkleRepeat);
+  crinkleBumpTex.repeat.set(crinkleRepeat, crinkleRepeat);
 
   // Rich vintage aged cream-tan ABS plastic matching all reference photos
   const matTan = trackMat(
@@ -1100,16 +1081,17 @@ export function buildVT52Terminal(
     }),
   );
 
-  // Matte dark espresso front right panel
+  // Matte dark charcoal crinkle front right panel
   const matDarkPanel = trackMat(
     new THREE.MeshStandardMaterial({
       name: 'DEC_VT52_Dark_Panel',
-      map: darkPanelTex,
+      map: crinkleColorTex,
+      bumpMap: crinkleBumpTex,
+      bumpScale: 0.0025,
       color: 0xffffff,
-      roughness: 0.78,
-      metalness: 0.03,
-      bumpMap: pebbleBump,
-      bumpScale: 0.00042,
+      roughness: 0.88,
+      metalness: 0.06,
+      envMapIntensity: 0.24,
     }),
   );
 
@@ -1128,12 +1110,13 @@ export function buildVT52Terminal(
   const matKeyboardDeck = trackMat(
     new THREE.MeshStandardMaterial({
       name: 'DEC_VT52_Keyboard_Faceplate',
-      map: darkPanelTex,
-      color: 0xf0efed,
-      roughness: 0.56,
-      metalness: 0.05,
-      bumpMap: pebbleBump,
-      bumpScale: 0.00026,
+      map: crinkleColorTex,
+      bumpMap: crinkleBumpTex,
+      bumpScale: 0.0025,
+      color: 0xffffff,
+      roughness: 0.88,
+      metalness: 0.06,
+      envMapIntensity: 0.24,
     }),
   );
 
@@ -1733,7 +1716,8 @@ export function buildVT52Terminal(
   darkPanelMesh.receiveShadow = true;
   rightPanelGroup.add(darkPanelMesh);
 
-  // Integrated protruding horizontal document / copy-holder shelf (matches side photo!)
+  // Integrated protruding horizontal document / copy-holder shelf (matches side photo!).
+  // Same dark crinkle material as the panel overlay so the strip reads as one molded part.
   const ledgeMesh = new THREE.Mesh(
     trackGeo(
       new THREE.ExtrudeGeometry(createRoundedRectShape(panelW - 0.002, 0.0082, 0.0022), {
@@ -1745,7 +1729,7 @@ export function buildVT52Terminal(
         curveSegments: 8,
       }),
     ),
-    matLowerTub,
+    matDarkPanel,
   );
   ledgeMesh.name = 'Right_Panel_Document_Ledge';
   ledgeMesh.position.set(0, -panelH * 0.365, 0.003);
@@ -1755,7 +1739,7 @@ export function buildVT52Terminal(
 
   const ledgeLip = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(panelW - 0.008, 0.0024, 0.018)),
-    matSeam,
+    matDarkPanel,
   );
   ledgeLip.position.set(0, -panelH * 0.365 + 0.0042, 0.013);
   rightPanelGroup.add(ledgeLip);

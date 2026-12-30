@@ -4,6 +4,9 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- change: VT52 keyboard faceplate, the right option bay and its protruding document shelf strip now use the dark matte DEC crinkle enamel finish (charcoal color + bump) instead of the odd brown mottled texture
+- fix: LP11 output basket guide rails now hook over the top-rear cabinet edge and stay behind the rear face instead of cutting through the housing and the rear nameplate
+- fix: LP11 paper stripe and tractor pin hole rhythm is unified across the printed web, the curved feed/output strips and the top sheet of the output stack — one-row-tall stripes alternate per line, and pin holes sit one per line with a diameter of 0.6 line height
 - fix: PDP-11/70 faceplate no longer paints the dark field right of the ADDRESS and DATA bands; both bands and the top status strip end on the right edge of the least significant LED
 - feat: PDP-11/70 panel lamps are larger garnet lenses with a red halo bloom, and the toggle paddles are molded round with smooth normals instead of showing sharp edges
 - test: faceplate layout unit tests (register border, addressing lamps alignment, no field right of the register, status strip width)

@@ -159,25 +159,20 @@ export function renderPaperWeb(
 
   const lineY = (k: number) => H - (displayLine + PRINT_HEAD_LINE_OFFSET - k) * lineH;
 
-  // 2) Authentic alternating 3-line green/blue bars locked to absolute line index
+  // 2) Alternating 1-line green/blue bars locked to absolute line index.
+  // Each stripe is exactly one text row tall and coincides with a printed line,
+  // alternating "through one" with a blank row.
   if (stockType !== 'plain-ivory') {
     for (let k = firstLineIdx; k <= lastLineIdx; k++) {
-      // Standard DEC/IBM 1/2-inch alternating bar = 3 lines per band at 6 LPI
-      const mod = ((k % 6) + 6) % 6;
-      if (mod >= 3) {
+      const mod = ((k % 2) + 2) % 2;
+      if (mod === 0) {
         const y = lineY(k);
         ctx.fillStyle = stock.stripe;
         ctx.fillRect(TRACTOR_MARGIN_PX - 12, y, W - (TRACTOR_MARGIN_PX - 12) * 2, lineH + 0.6);
 
-        // Subtle crisp top/bottom edge on each 3-line band
-        if (mod === 3) {
-          ctx.fillStyle = stock.stripeBorder;
-          ctx.fillRect(TRACTOR_MARGIN_PX - 12, y, W - (TRACTOR_MARGIN_PX - 12) * 2, 1.5);
-        }
-        if (mod === 5) {
-          ctx.fillStyle = stock.stripeBorder;
-          ctx.fillRect(TRACTOR_MARGIN_PX - 12, y + lineH - 1.5, W - (TRACTOR_MARGIN_PX - 12) * 2, 1.5);
-        }
+        // Subtle crisp top edge on each striped row
+        ctx.fillStyle = stock.stripeBorder;
+        ctx.fillRect(TRACTOR_MARGIN_PX - 12, y, W - (TRACTOR_MARGIN_PX - 12) * 2, 1.5);
       }
     }
   }
@@ -319,21 +314,22 @@ export function renderPaperWeb(
     ctx.stroke();
   }
 
-  // 10) Left & right continuous tractor feed sprocket pin holes (3 holes per 1-inch / 2 holes per 6 lines)
-  // Authentic 1/2-inch center-to-center spacing = exactly 3 lines per sprocket hole!
-  const holeRadius = 19;
+  // 10) Left & right continuous tractor feed sprocket pin holes.
+  // One hole per text row (pitch = one line height); hole diameter is 0.6 of a line
+  // so it stays smaller than a character cell.
+  const holeRadius = lineH * 0.3;
+  const holeRimRadius = holeRadius * 1.25;
   const leftHoleX = TRACTOR_MARGIN_PX * 0.48;
   const rightHoleX = W - TRACTOR_MARGIN_PX * 0.48;
-  const firstHoleLine = Math.floor(firstLineIdx / 3) * 3;
-  for (let k = firstHoleLine; k <= lastLineIdx; k += 3) {
+  for (let k = firstLineIdx; k <= lastLineIdx; k++) {
     const hy = lineY(k) + lineH * 0.5;
-    if (hy < -holeRadius * 2 || hy > H + holeRadius * 2) continue;
+    if (hy < -holeRimRadius * 2 || hy > H + holeRimRadius * 2) continue;
 
     for (const hx of [leftHoleX, rightHoleX]) {
       // Embossed paper rim around punched hole
       ctx.fillStyle = stock.holeRim;
       ctx.beginPath();
-      ctx.arc(hx, hy + 1.5, holeRadius + 2.5, 0, Math.PI * 2);
+      ctx.arc(hx, hy + 1, holeRimRadius, 0, Math.PI * 2);
       ctx.fill();
 
       // Punched dark void

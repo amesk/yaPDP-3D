@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { createStackedPaperEdgeTexture, PaperStockType } from './paperRenderer';
+import {
+  createStackedPaperEdgeTexture,
+  PAPER_WEB_LINES,
+  PaperStockType,
+} from './paperRenderer';
 
 export type LP11ControlId = 'LINE_FEED' | 'FORM_FEED' | 'ONLINE' | 'POWER';
 
@@ -884,8 +888,23 @@ export function buildLP11Printer(
   lowerFeedSheet.receiveShadow = true;
   cabinetGroup.add(lowerFeedSheet);
 
+  // Shared vertical rhythm: derive one printed text row length on the live paper web
+  // curve so every paper surface (web canvas, curved strips, output stack top) uses
+  // the same stripe height and tractor hole spacing.
+  const paperWebCurve = new THREE.CatmullRomCurve3(
+    PAPER_CONTROL_POINTS.map(([y, z]) => new THREE.Vector3(0, y, z)),
+    false,
+    'catmullrom',
+    0.35,
+  );
+  const lineWorldPitch = paperWebCurve.getLength() / PAPER_WEB_LINES;
+  const holeOffsetX = PAPER_W * 0.476;
+  const holeLocalX = [PAPER_CENTER_X - holeOffsetX, PAPER_CENTER_X + holeOffsetX];
+
   // Subtle green-bar stripe bars lying flush along the lower feed sheet for continuity
-  const feedStripeGeo = trackGeo(new THREE.BoxGeometry(PAPER_W - 0.036, 0.008, 0.0006));
+  const feedStripeGeo = trackGeo(
+    new THREE.BoxGeometry(PAPER_W - 0.036, lineWorldPitch * 0.92, 0.0006),
+  );
   const matGreenBandHint = trackMat(
     new THREE.MeshStandardMaterial({
       name: 'Paper_Stripe_Hint',
@@ -894,23 +913,110 @@ export function buildLP11Printer(
       metalness: 0.0,
     }),
   );
-  const stripeInst = new THREE.InstancedMesh(feedStripeGeo, matGreenBandHint, 14);
-  for (let i = 0; i < 14; i++) {
-    const t = (i + 0.5) / 14;
-    const p = feedSheetCurve.getPoint(t);
-    const tang = feedSheetCurve.getTangent(t);
-    const tLen = Math.hypot(tang.y, tang.z) || 1;
-    const ny = -tang.z / tLen;
-    const nz = tang.y / tLen;
-    dummy.position.set(PAPER_CENTER_X, p.y + ny * 0.0004, p.z + nz * 0.0004);
-    dummy.rotation.set(Math.atan2(tang.z, tang.y), 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    stripeInst.setMatrixAt(i, dummy.matrix);
-  }
-  stripeInst.instanceMatrix.needsUpdate = true;
-  stripeInst.computeBoundingSphere();
-  cabinetGroup.add(stripeInst);
+
+  const addCurvedStripeMarkers = (
+    curve: THREE.CatmullRomCurve3,
+    parent: THREE.Object3D,
+  ) => {
+    const lines = Math.max(1, Math.round(curve.getLength() / lineWorldPitch));
+    const stripeCount = Math.max(1, Math.ceil(lines / 2));
+    const inst = new THREE.InstancedMesh(feedStripeGeo, matGreenBandHint, stripeCount);
+    inst.name = `${parent.name || 'Paper'}_Stripe_Bands`;
+    for (let i = 0; i < stripeCount; i++) {
+      // One striped row, one blank row (alternating "through one" per line).
+      const lineIdx = i * 2;
+      const u = Math.min(1, (lineIdx + 0.5) / lines);
+      const p = curve.getPointAt(u);
+      const tang = curve.getTangentAt(u);
+      const tLen = Math.hypot(tang.y, tang.z) || 1;
+      const ny = -tang.z / tLen;
+      const nz = tang.y / tLen;
+      dummy.position.set(PAPER_CENTER_X, p.y + ny * 0.0004, p.z + nz * 0.0004);
+      dummy.rotation.set(Math.atan2(tang.z, tang.y), 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+    parent.add(inst);
+  };
+
+  // The printed paper web gets its tractor pin holes from the live canvas texture.
+  // The auxiliary curved strips (lower feed web + rear output drape) are solid-colored
+  // meshes, so replicate the same pin hole pattern as lightweight instanced discs.
+  const holeFillMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      name: 'Paper_Tractor_Hole_Void',
+      color: 0x24272c,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const holeRimMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      name: 'Paper_Tractor_Hole_Rim',
+      color: 0xc6c2b4,
+      roughness: 0.9,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const holeDiscGeo = trackGeo(new THREE.CircleGeometry(1, 16));
+  // Pin hole diameter = 0.6 text row height, smaller than a character cell.
+  const holeRadiusWorld = lineWorldPitch * 0.3;
+  const holeRimRadiusWorld = holeRadiusWorld * 1.25;
+
+  const addTractorHoleMarkers = (
+    curve: THREE.CatmullRomCurve3,
+    parent: THREE.Object3D,
+  ) => {
+    const lines = Math.max(1, Math.round(curve.getLength() / lineWorldPitch));
+    const instanceCount = lines * holeLocalX.length;
+    const rimInst = new THREE.InstancedMesh(holeDiscGeo, holeRimMat, instanceCount);
+    const voidInst = new THREE.InstancedMesh(holeDiscGeo, holeFillMat, instanceCount);
+    const tag = parent.name || 'Paper';
+    rimInst.name = `${tag}_Tractor_Hole_Rims`;
+    voidInst.name = `${tag}_Tractor_Hole_Voids`;
+
+    const zAxis = new THREE.Vector3(0, 0, 1);
+    let idx = 0;
+    for (let i = 0; i < lines; i++) {
+      const u = Math.min(1, (i + 0.5) / lines);
+      const p = curve.getPointAt(u);
+      const tang = curve.getTangentAt(u);
+      const tLen = Math.hypot(tang.y, tang.z) || 1;
+      const ny = -tang.z / tLen;
+      const nz = tang.y / tLen;
+      // Circle disc faces +Z locally; align it with the sheet front normal (same
+      // side as the green-bar stripe hints).
+      const quat = new THREE.Quaternion().setFromUnitVectors(
+        zAxis,
+        new THREE.Vector3(0, ny, nz),
+      );
+      for (const hx of holeLocalX) {
+        dummy.position.set(hx, p.y + ny * 0.00045, p.z + nz * 0.00045);
+        dummy.quaternion.copy(quat);
+        dummy.scale.set(holeRimRadiusWorld, holeRimRadiusWorld, 1);
+        dummy.updateMatrix();
+        rimInst.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(hx, p.y + ny * 0.00065, p.z + nz * 0.00065);
+        dummy.scale.set(holeRadiusWorld, holeRadiusWorld, 1);
+        dummy.updateMatrix();
+        voidInst.setMatrixAt(idx, dummy.matrix);
+        idx++;
+      }
+    }
+    rimInst.instanceMatrix.needsUpdate = true;
+    rimInst.computeBoundingSphere();
+    voidInst.instanceMatrix.needsUpdate = true;
+    voidInst.computeBoundingSphere();
+    parent.add(rimInst);
+    parent.add(voidInst);
+  };
+
+  addCurvedStripeMarkers(feedSheetCurve, cabinetGroup);
+  addTractorHoleMarkers(feedSheetCurve, cabinetGroup);
 
   // =========================================================================
   // 2. UPPER CREAM-TAN DEC HOUSING (Cheeks, Rear Deck, Sloped Panel Bay)
@@ -1557,17 +1663,20 @@ export function buildLP11Printer(
   // Sized to hold a full matching 0.265 m deep fanfold stack (identical to input supplyStack!)
   const wireRadius = 0.0038;
   const trayWidth = PAPER_W + 0.04;
-  const shelfZFront = -0.275;
+  // Keep the basket front behind the rear cabinet face (CAB_Z_B = -0.28) so the
+  // guide rails never pierce the housing or the rear nameplate.
+  const shelfZFront = CAB_Z_B - 0.02; // -0.30
   const shelfYFront = 0.728;
   const shelfZBack = -0.545;
   const shelfYBack = 0.671;
-  const shelfSlopeAngle = Math.atan2(shelfYBack - shelfYFront, shelfZFront - shelfZBack); // -0.208 rad (slopes DOWN toward -Z)
-  const shelfMidZ = (shelfZFront + shelfZBack) / 2; // -0.410
+  const shelfSlopeAngle = Math.atan2(shelfYBack - shelfYFront, shelfZFront - shelfZBack); // ~-0.229 rad (slopes DOWN toward -Z)
+  const shelfMidZ = (shelfZFront + shelfZBack) / 2; // -0.4225
   const shelfMidY = (shelfYFront + shelfYBack) / 2; // 0.6995
 
   [-trayWidth / 2, -trayWidth / 6, trayWidth / 6, trayWidth / 2].forEach((wx) => {
     const railCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(BAY_CX + wx, 0.858, -0.115),
+      // Hook over the top-rear cabinet edge, staying outside the housing
+      new THREE.Vector3(BAY_CX + wx, 0.861, CAB_Z_B - 0.004),
       new THREE.Vector3(BAY_CX + wx, shelfYFront, shelfZFront),
       new THREE.Vector3(BAY_CX + wx, shelfYBack, shelfZBack),
       new THREE.Vector3(BAY_CX + wx, shelfYBack + 0.064, shelfZBack - 0.018),
@@ -1614,6 +1723,75 @@ export function buildLP11Printer(
   baseOutputStack.position.y = 0.024;
   outputStackGroup.add(baseOutputStack);
 
+  // Top sheet of the output stack: same alternating stripe rows and tractor pin holes
+  // as the printed paper web, laid flat across the stack surface.
+  const stackTopY = 0.024;
+  const stackLen = 0.265;
+  const stackW = PAPER_W - 0.006;
+  const stackLines = Math.max(1, Math.round(stackLen / lineWorldPitch));
+  const stackStripeCount = Math.max(1, Math.ceil(stackLines / 2));
+  const stackStripeGeo = trackGeo(
+    new THREE.BoxGeometry(stackW * 0.9, 0.0004, lineWorldPitch * 0.9),
+  );
+  const stackStripeInst = new THREE.InstancedMesh(
+    stackStripeGeo,
+    matGreenBandHint,
+    stackStripeCount,
+  );
+  stackStripeInst.name = 'Paper_Output_Stack_Stripes';
+  for (let i = 0; i < stackStripeCount; i++) {
+    const lineIdx = i * 2;
+    const z = -stackLen / 2 + (lineIdx + 0.5) * lineWorldPitch;
+    dummy.position.set(0, stackTopY + 0.0003, z);
+    dummy.quaternion.identity();
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    stackStripeInst.setMatrixAt(i, dummy.matrix);
+  }
+  stackStripeInst.instanceMatrix.needsUpdate = true;
+  stackStripeInst.computeBoundingSphere();
+  baseOutputStack.add(stackStripeInst);
+
+  const stackHoleRimInst = new THREE.InstancedMesh(
+    holeDiscGeo,
+    holeRimMat,
+    stackLines * 2,
+  );
+  const stackHoleVoidInst = new THREE.InstancedMesh(
+    holeDiscGeo,
+    holeFillMat,
+    stackLines * 2,
+  );
+  stackHoleRimInst.name = 'Paper_Output_Stack_Hole_Rims';
+  stackHoleVoidInst.name = 'Paper_Output_Stack_Hole_Voids';
+  const flatDiscQuat = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(1, 0, 0),
+    -Math.PI / 2,
+  );
+  let stackHoleIdx = 0;
+  for (let i = 0; i < stackLines; i++) {
+    const z = -stackLen / 2 + (i + 0.5) * lineWorldPitch;
+    for (const hx of [-holeOffsetX, holeOffsetX]) {
+      dummy.position.set(hx, stackTopY + 0.0005, z);
+      dummy.quaternion.copy(flatDiscQuat);
+      dummy.scale.set(holeRimRadiusWorld, holeRimRadiusWorld, 1);
+      dummy.updateMatrix();
+      stackHoleRimInst.setMatrixAt(stackHoleIdx, dummy.matrix);
+
+      dummy.position.set(hx, stackTopY + 0.0007, z);
+      dummy.scale.set(holeRadiusWorld, holeRadiusWorld, 1);
+      dummy.updateMatrix();
+      stackHoleVoidInst.setMatrixAt(stackHoleIdx, dummy.matrix);
+      stackHoleIdx++;
+    }
+  }
+  stackHoleRimInst.instanceMatrix.needsUpdate = true;
+  stackHoleRimInst.computeBoundingSphere();
+  stackHoleVoidInst.instanceMatrix.needsUpdate = true;
+  stackHoleVoidInst.computeBoundingSphere();
+  baseOutputStack.add(stackHoleRimInst);
+  baseOutputStack.add(stackHoleVoidInst);
+
   // Continuous descending fanfold sheet arching cleanly over rearBridge (y=0.855, z=-0.283) to the rear edge of the output stack.
   const drapeCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0.942, -0.108),
@@ -1647,24 +1825,9 @@ export function buildLP11Printer(
   outputDrapeSheet.receiveShadow = true;
   basketGroup.add(outputDrapeSheet);
 
-  // Subtle matching stripe bands lying flush along the descending rear drape sheet
-  const drapeStripeInst = new THREE.InstancedMesh(feedStripeGeo, matGreenBandHint, 12);
-  for (let i = 0; i < 12; i++) {
-    const t = (i + 0.5) / 12;
-    const p = drapeCurve.getPoint(t);
-    const tang = drapeCurve.getTangent(t);
-    const tLen = Math.hypot(tang.y, tang.z) || 1;
-    const ny = -tang.z / tLen;
-    const nz = tang.y / tLen;
-    dummy.position.set(PAPER_CENTER_X, p.y + ny * 0.0004, p.z + nz * 0.0004);
-    dummy.rotation.set(Math.atan2(tang.z, tang.y), 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    drapeStripeInst.setMatrixAt(i, dummy.matrix);
-  }
-  drapeStripeInst.instanceMatrix.needsUpdate = true;
-  drapeStripeInst.computeBoundingSphere();
-  basketGroup.add(drapeStripeInst);
+  // Matching stripe bands and pin holes lying flush along the descending drape sheet
+  addCurvedStripeMarkers(drapeCurve, basketGroup);
+  addTractorHoleMarkers(drapeCurve, basketGroup);
 
   // =========================================================================
   // 8. REAR PANEL HARDWARE (Serial Plate, Exhaust Grille, Unibus Port, Cord)
@@ -1741,14 +1904,17 @@ export function buildLP11Printer(
       matPaperEdge.map = edgeTexGreen;
       matPaperTop.color.setHex(0xf1efe3);
       matGreenBandHint.color.setHex(0xc8e0cb);
+      holeRimMat.color.setHex(0xc6c2b4);
     } else if (stock === 'blue-bar') {
       matPaperEdge.map = edgeTexBlue;
       matPaperTop.color.setHex(0xf2f4f6);
       matGreenBandHint.color.setHex(0xc8dceb);
+      holeRimMat.color.setHex(0xc2c8ce);
     } else {
       matPaperEdge.map = edgeTexIvory;
       matPaperTop.color.setHex(0xf2eee2);
       matGreenBandHint.color.setHex(0xf2eee2);
+      holeRimMat.color.setHex(0xc7c1b2);
     }
     matPaperEdge.needsUpdate = true;
   };
