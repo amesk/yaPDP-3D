@@ -1566,15 +1566,20 @@ export function buildVT100Terminal(
   root.add(cableGroup);
 
   const curvePts: THREE.Vector3[] = [];
-  // Route coiled cord naturally along right side of monitor back to the rear I/O keyboard jack
+  // Route coiled cord naturally along right side of monitor back to the rear I/O keyboard jack.
+  // The path has to clear the shell: the lower base reaches x = 0.229 and its
+  // rear face sits at z = -0.319, so the cord runs 1.5 cm outside the flank and
+  // only turns inward once it is well behind the rear face. The old spine cut
+  // the rear-right bottom corner of the base by up to 12 mm.
   const start = new THREE.Vector3(0.175, 0.032, 0.098);
   const end = new THREE.Vector3(0.120, 0.056, -0.324);
   const spine = new THREE.CatmullRomCurve3([
     start,
-    new THREE.Vector3(0.228, 0.022, 0.045),
-    new THREE.Vector3(0.246, 0.018, -0.145),
-    new THREE.Vector3(0.222, 0.026, -0.315),
-    new THREE.Vector3(0.155, 0.046, -0.342),
+    new THREE.Vector3(0.240, 0.026, 0.06),
+    new THREE.Vector3(0.249, 0.02, -0.145),
+    new THREE.Vector3(0.249, 0.022, -0.285),
+    new THREE.Vector3(0.24, 0.032, -0.342),
+    new THREE.Vector3(0.17, 0.048, -0.358),
     end,
   ]);
   const totalSamples = 180;

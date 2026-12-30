@@ -4,6 +4,8 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- fix: the VT100 coiled keyboard cord runs past the rear-right corner of the casing instead of cutting through the lower base, and ends in the keyboard jack
+- test: VT100 cord regression test (every cord vertex stays outside the lower base and the upper shell volumes)
 - fix: the chrome backrest beam of the operator chairs is closed with end caps, so the spine no longer shows an open tube hole behind the seat
 - fix: the VT100 parting seam band now clears the upper shell and the lower base on every side, so the dark stripe between the two enclosure halves stops flickering on the rear, the front and the flanks
 - feat: computer room night lighting re-graded for depth — a thinner cool fill, a stronger warm key from the windows, a colder rim and a dimmer ceiling lamp level, with the image-based fill pulled down, so every rack gets a lit face and a shadow face
