@@ -88,6 +88,12 @@ interface RoomViewportProps {
   lightingMode: LightingMode;
   /** Room dock toggles for the procedural room details. */
   roomProps: RoomPropsState;
+  /**
+   * Allows free orbit, pan and zoom with the mouse. Off locks the camera to the
+   * view poses: view buttons and fly-overs still work, but the operator cannot
+   * move the camera by hand.
+   */
+  freeCamera: boolean;
   onControlTrigger: (target: PDP11ControlTarget) => void;
   asr33State: ASR33DeviceState;
   asr33Callbacks: ASR33ViewportCallbacks;
@@ -223,6 +229,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       panelMode,
       lightingMode,
       roomProps,
+      freeCamera,
       onControlTrigger,
       asr33State,
       asr33Callbacks,
@@ -243,6 +250,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     const panelModeRef = useRef(panelMode);
     const lightingRef = useRef(lightingMode);
     const roomPropsRef = useRef(roomProps);
+    const freeCameraRef = useRef(freeCamera);
     const viewRef = useRef(view);
     const sceneModeRef = useRef(sceneMode);
     const onControlRef = useRef(onControlTrigger);
@@ -260,6 +268,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     panelModeRef.current = panelMode;
     lightingRef.current = lightingMode;
     roomPropsRef.current = roomProps;
+    freeCameraRef.current = freeCamera;
     viewRef.current = view;
     sceneModeRef.current = sceneMode;
     onControlRef.current = onControlTrigger;
@@ -283,6 +292,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       applySceneMode: (mode: SceneMode) => void;
       applyLighting: (mode: LightingMode) => void;
       applyRoomProps: (state: RoomPropsState) => void;
+      applyFreeCamera: (free: boolean) => void;
       applyPanelMode: (mode: PDP11PanelMode) => void;
       syncMachine: (s: PDP11State) => void;
       pulseControlSwitch: (id: ControlSwitchId, dir: 'up' | 'down') => void;
@@ -459,6 +469,9 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       controls.enableDamping = !isSoftwareGl;
       controls.dampingFactor = 0.065;
       controls.enablePan = true;
+      controls.enableRotate = freeCameraRef.current;
+      controls.enablePan = freeCameraRef.current;
+      controls.enableZoom = freeCameraRef.current;
       controls.minDistance = 0.15;
       controls.maxDistance = 12;
       controls.maxPolarAngle = Math.PI * 0.495;
@@ -894,6 +907,14 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
           soloEnv.applyLighting(mode);
         },
         applyRoomProps: (state) => env.setRoomProps(state),
+        // Only the three interaction flags are switched here: controls.enabled
+        // belongs to the camera tween, which turns it off during a fly-over and
+        // back on afterwards, and would otherwise override the operator's lock.
+        applyFreeCamera: (free) => {
+          controls.enableRotate = free;
+          controls.enablePan = free;
+          controls.enableZoom = free;
+        },
         applyPanelMode: (mode) => {
           pdp11.applyPanelMode(mode);
           env.setPanelDetached(mode === 'detached');
@@ -1140,6 +1161,10 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     useEffect(() => {
       apiRef.current?.applyRoomProps(roomProps);
     }, [roomProps]);
+
+    useEffect(() => {
+      apiRef.current?.applyFreeCamera(freeCamera);
+    }, [freeCamera]);
 
     useEffect(() => {
       if (viewEffectFirst.current) {

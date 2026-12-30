@@ -6,6 +6,7 @@ import {
   Download,
   Layers,
   Lock,
+  LockOpen,
   Moon,
   Power,
   Sun,
@@ -98,6 +99,8 @@ export default function App() {
   // Solo studio rendering of the active device; the room view always stays in the room.
   const [soloMode, setSoloMode] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  // Free camera: orbit, pan and zoom by hand, enabled in every view at once.
+  const [freeCamera, setFreeCamera] = useState(true);
   const [dockOpen, setDockOpen] = useState(true);
   const [terminalTextOpen, setTerminalTextOpen] = useState(false);
   const [exportingKind, setExportingKind] = useState<'suite' | 'panel' | 'room' | null>(null);
@@ -361,6 +364,7 @@ export default function App() {
         panelMode={panelMode}
         lightingMode={lightingMode}
         roomProps={roomProps}
+        freeCamera={freeCamera}
         onControlTrigger={handleControlTrigger}
         onDeviceSelect={handleDeviceSelect}
         asr33State={{
@@ -552,6 +556,29 @@ export default function App() {
               <span>{soloMode ? 'В комнате' : 'Solo'}</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setFreeCamera((v) => !v)}
+            aria-pressed={freeCamera}
+            title={
+              freeCamera
+                ? 'Запретить свободное вращение, панораму и зум камеры'
+                : 'Разрешить свободное вращение, панораму и зум камеры'
+            }
+            className={`flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              freeCamera
+                ? 'bg-[#c4375a] border-[#c4375a] text-white hover:bg-[#d64569]'
+                : 'bg-[#1b222c] border-white/14 text-[#f0e8dc] hover:bg-[#252e3c]'
+            }`}
+          >
+            {freeCamera ? (
+              <LockOpen className="w-3.5 h-3.5" />
+            ) : (
+              <Lock className="w-3.5 h-3.5" />
+            )}
+            <span>Свободная камера</span>
+          </button>
 
           {asr33Enabled ? (
             <button
