@@ -7,6 +7,7 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
+    "stage": "vite build",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test tests/layout.test.ts tests/ceiling.test.ts tests/ceilingGeometry.test.ts tests/walls.test.ts tests/roomProps.test.ts tests/panelFace.test.ts tests/tween.test.ts tests/terminalBuffer.test.ts tests/views.test.ts tests/sceneMode.test.ts"
