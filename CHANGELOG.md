@@ -4,6 +4,9 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- fix: VT52 and VT100 PC keyboard typing now preserves the typed character, so lowercase letters and Shift symbols reach the terminal instead of always landing as uppercase legend characters
+- feat: the room overview now shows an actions dock with the time-of-day lighting toggle and a global sound master switch that mutes the PDP-11, ASR33, LP11, VT52 and VT100
+- fix: VT52 and VT100 now accept PC keyboard typing in the 3D overview, screen and keyboard views, not only while the flat text mode is open
 - fix: the room overview camera now stands at human eye height inside the room instead of rising above the suspended ceiling and looking through the roof
 - test: regression check for the room overview camera sitting at human eye height below the ceiling
 - change: VT52 keyboard faceplate, the right option bay and its protruding document shelf strip now use the dark matte DEC crinkle enamel finish (charcoal color + bump) instead of the odd brown mottled texture

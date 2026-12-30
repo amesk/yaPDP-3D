@@ -1,0 +1,93 @@
+import { ChevronDown, ChevronUp, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
+import type { LightingMode } from '../../scene/views/types';
+
+interface RoomDockProps {
+  dockOpen: boolean;
+  onToggleDock: () => void;
+  lightingMode: LightingMode;
+  onToggleLighting: () => void;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
+}
+
+/**
+ * Compact actions dock for the room overview. Exposes the global time-of-day
+ * lighting toggle and the audio master switch so both are reachable without
+ * opening a specific device view.
+ */
+export function RoomDock({
+  dockOpen,
+  onToggleDock,
+  lightingMode,
+  onToggleLighting,
+  soundEnabled,
+  onToggleSound,
+}: RoomDockProps) {
+  return (
+    <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 flex flex-col items-center px-3 pb-3">
+      <div
+        className={`pointer-events-auto w-full max-w-[560px] transition-transform duration-200 ease-out ${
+          dockOpen ? 'translate-y-0' : 'translate-y-[calc(100%-30px)]'
+        }`}
+      >
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={onToggleDock}
+            className="flex items-center gap-1.5 px-3.5 py-1 text-[11px] font-medium text-[#cfd3db] bg-[#181b20]/95 hover:text-white border border-b-0 border-white/12 rounded-t-md cursor-pointer"
+          >
+            {dockOpen ? (
+              <>
+                <ChevronDown className="w-3.5 h-3.5" />
+                <span>Скрыть панель действий</span>
+              </>
+            ) : (
+              <>
+                <ChevronUp className="w-3.5 h-3.5" />
+                <span>Панель действий комнаты</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        <div className="rounded-lg bg-[#111720]/95 border border-white/12 shadow-[0_14px_40px_rgba(0,0,0,0.58)] p-3">
+          <div className="flex items-center justify-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={onToggleLighting}
+              aria-pressed={lightingMode === 'studio'}
+              title="Время суток: Ночная смена / Студия"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded text-[12px] font-medium bg-[#1a212c] border border-white/12 text-[#d8dce3] hover:text-white cursor-pointer transition-colors"
+            >
+              {lightingMode === 'night' ? (
+                <Moon className="w-3.5 h-3.5 text-[#df5b7b]" />
+              ) : (
+                <Sun className="w-3.5 h-3.5 text-[#e6cf93]" />
+              )}
+              <span>Освещение: {lightingMode === 'night' ? 'Ночь' : 'Студия'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleSound}
+              aria-pressed={soundEnabled}
+              title="Глобальный звук: все устройства комнаты"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-[12px] font-medium border cursor-pointer transition-colors ${
+                soundEnabled
+                  ? 'bg-[#1a212c] border-white/12 text-[#d8dce3] hover:text-white'
+                  : 'bg-[#201a1d] border-[#5c3a45] text-[#8d9aa8] hover:text-[#b9c2ce]'
+              }`}
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5 text-[#df5b7b]" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" />
+              )}
+              <span>Звук: {soundEnabled ? 'вкл' : 'выкл'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

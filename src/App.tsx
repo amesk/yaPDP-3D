@@ -18,6 +18,7 @@ import { ViewNavBar } from './ui/ViewNavBar';
 import { TerminalTextOverlay } from './ui/TerminalTextOverlay';
 import { ASR33Dock } from './ui/docks/ASR33Dock';
 import { LP11Dock } from './ui/docks/LP11Dock';
+import { RoomDock } from './ui/docks/RoomDock';
 import { VT52Dock } from './ui/docks/VT52Dock';
 import { VT100Dock } from './ui/docks/VT100Dock';
 import { useASR33Controller } from './state/useASR33Controller';
@@ -139,16 +140,32 @@ export default function App() {
   const vt100Enabled = view.startsWith('vt100.');
 
   // Teletype Model 33 ASR state machine (keyboard capture only on ASR33 views).
-  const asr33 = useASR33Controller({ enabled: asr33Enabled, visualRef: viewportRef });
+  const asr33 = useASR33Controller({
+    enabled: asr33Enabled,
+    visualRef: viewportRef,
+    globalSoundEnabled: soundEnabled,
+  });
 
   // DEC LP11 line printer state machine (L/F hotkeys only on LP11 views).
-  const lp11 = useLP11Controller({ enabled: lp11Enabled, visualRef: viewportRef });
+  const lp11 = useLP11Controller({
+    enabled: lp11Enabled,
+    visualRef: viewportRef,
+    globalSoundEnabled: soundEnabled,
+  });
 
   // DEC VT52 terminal state machine (keyboard capture only on VT52 views).
-  const vt52 = useVT52Controller({ enabled: vt52Enabled, visualRef: viewportRef });
+  const vt52 = useVT52Controller({
+    enabled: vt52Enabled,
+    visualRef: viewportRef,
+    globalSoundEnabled: soundEnabled,
+  });
 
   // DEC VT100 terminal state machine (keyboard capture only on VT100 views).
-  const vt100 = useVT100Controller({ enabled: vt100Enabled, visualRef: viewportRef });
+  const vt100 = useVT100Controller({
+    enabled: vt100Enabled,
+    visualRef: viewportRef,
+    globalSoundEnabled: soundEnabled,
+  });
 
   // Ambient H960 cooling fan & 60Hz transformer hum while powered
   useEffect(() => {
@@ -869,6 +886,17 @@ export default function App() {
           </div>
         </div>
       </div>
+      )}
+
+      {view === 'room' && (
+        <RoomDock
+          dockOpen={dockOpen}
+          onToggleDock={() => setDockOpen((v) => !v)}
+          lightingMode={lightingMode}
+          onToggleLighting={() => setLightingMode((m) => (m === 'night' ? 'studio' : 'night'))}
+          soundEnabled={soundEnabled}
+          onToggleSound={() => setSoundEnabled((s) => !s)}
+        />
       )}
 
       {activeDock === 'asr33' && (

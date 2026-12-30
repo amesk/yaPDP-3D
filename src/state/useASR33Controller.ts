@@ -47,6 +47,8 @@ export interface ASR33ControllerParams {
   /** True while an ASR33 camera view is active; gates PC keyboard capture and motor hum. */
   enabled: boolean;
   visualRef: ASR33VisualRef;
+  /** Global audio master switch from the room actions panel (defaults to on). */
+  globalSoundEnabled?: boolean;
 }
 
 export interface ASR33ControllerApi {
@@ -112,6 +114,7 @@ export interface ASR33ControllerApi {
 export function useASR33Controller({
   enabled,
   visualRef,
+  globalSoundEnabled = true,
 }: ASR33ControllerParams): ASR33ControllerApi {
   const [paper, setPaper] = useState<ASR33PaperState>(() => createDemoPaper());
   const [lineMode, setLineMode] = useState<ASR33LineMode>('LINE');
@@ -163,17 +166,17 @@ export function useASR33Controller({
   duplexRef.current = duplex;
   punchOnRef.current = punchOn;
   speedRef.current = authenticSpeed;
-  soundRef.current = soundEnabled;
+  soundRef.current = soundEnabled && globalSoundEnabled;
   readerModeRef.current = readerMode;
   readerBytesRef.current = readerBytes;
   readerCursorRef.current = readerCursor;
   autoXoffRef.current = autoXoffPaused;
 
-  // Motor hum bed synced with power state (LINE / LOCAL), audio toggle and active view
+  // Motor hum bed synced with power state (LINE / LOCAL), audio toggles and active view
   useEffect(() => {
-    setMotorHum(enabled && soundEnabled && lineMode !== 'OFF');
+    setMotorHum(enabled && soundEnabled && globalSoundEnabled && lineMode !== 'OFF');
     return () => setMotorHum(false);
-  }, [enabled, soundEnabled, lineMode]);
+  }, [enabled, soundEnabled, globalSoundEnabled, lineMode]);
 
   // Execute a single byte physically on the Model 33 platen, bell & optional tape punch
   const printByteImmediate = useCallback((rawByte: number, alsoPunch = false) => {

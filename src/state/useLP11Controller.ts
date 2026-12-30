@@ -43,6 +43,8 @@ export interface LP11ControllerParams {
    */
   enabled?: boolean;
   visualRef: LP11VisualRef;
+  /** Global audio master switch from the room actions panel (defaults to on). */
+  globalSoundEnabled?: boolean;
 }
 
 export interface LP11ControllerApi {
@@ -89,6 +91,7 @@ export interface LP11ControllerApi {
 export function useLP11Controller({
   enabled = false,
   visualRef,
+  globalSoundEnabled = true,
 }: LP11ControllerParams): LP11ControllerApi {
   const seqRef = useRef(0);
 
@@ -106,8 +109,8 @@ export function useLP11Controller({
   const [lastExport, setLastExport] = useState<Lp11ExportStats | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  const soundRef = useRef(soundEnabled);
-  soundRef.current = soundEnabled;
+  const soundRef = useRef(soundEnabled && globalSoundEnabled);
+  soundRef.current = soundEnabled && globalSoundEnabled;
   const poweredRef = useRef(powered);
   poweredRef.current = powered;
   const onlineRef = useRef(online);
