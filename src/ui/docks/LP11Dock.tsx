@@ -56,17 +56,20 @@ export function LP11Dock({ ctrl, dockOpen, onToggleDock }: LP11DockProps) {
   const currentLineInPage = getLineInPage(paper.currentLine);
 
   return (
-    <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 flex flex-col items-center px-3 pb-3">
+    <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 flex flex-col items-center px-3">
+      {/* Bottom gap lives inside the sliding box so its bottom edge sits flush
+          with the viewport; the collapsed slide can then hide the whole plate
+          and leave only the 26px chevron tab on screen. */}
       <div
-        className={`pointer-events-auto w-full max-w-[1160px] transition-transform duration-200 ease-out ${
-          dockOpen ? 'translate-y-0' : 'translate-y-[calc(100%-30px)]'
+        className={`pointer-events-auto w-full max-w-[1160px] pb-3 transition-transform duration-200 ease-out ${
+          dockOpen ? 'translate-y-0' : 'translate-y-[calc(100%-26px)]'
         }`}
       >
         <div className="flex justify-center">
           <button
             type="button"
             onClick={onToggleDock}
-            className="flex items-center gap-1.5 px-3.5 py-1 text-[11px] font-medium text-[#cfd3db] bg-[#181b20]/95 hover:text-white border border-b-0 border-white/12 rounded-t-md cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 h-[26px] text-[11px] font-medium text-[#cfd3db] bg-[#181b20]/95 hover:text-white border border-b-0 border-white/12 rounded-t-md cursor-pointer"
           >
             {dockOpen ? (
               <>

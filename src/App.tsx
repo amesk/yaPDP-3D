@@ -457,7 +457,7 @@ export default function App() {
           modes and exports slides up, leaving only its tab on screen. */}
       <header
         className={`pointer-events-none absolute top-0 left-0 right-0 z-10 flex flex-col items-center px-5 pt-4 transition-transform duration-200 ease-out ${
-          topBarOpen ? 'translate-y-0' : '-translate-y-[calc(100%-30px)]'
+          topBarOpen ? 'translate-y-0' : '-translate-y-[calc(100%-26px)]'
         }`}
       >
         {/* Shared plate for the whole control row, styled after the bottom docks. */}
@@ -615,7 +615,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => setTopBarOpen((v) => !v)}
-          className="pointer-events-auto flex items-center gap-1.5 px-3.5 py-1 text-[11px] font-medium text-[#cfd5df] bg-[#111720]/95 hover:text-white border border-t-0 border-white/12 rounded-b-md cursor-pointer"
+          className="pointer-events-auto flex items-center gap-1.5 px-3.5 h-[26px] text-[11px] font-medium text-[#cfd5df] bg-[#111720]/95 hover:text-white border border-t-0 border-white/12 rounded-b-md cursor-pointer"
         >
           {topBarOpen ? (
             <>
@@ -633,17 +633,20 @@ export default function App() {
 
       {/* Collapsible Bottom Operator Dock (solid opaque surface, zero backdrop-filter over WebGL) */}
       {activeDock === 'pdp11' && (
-      <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 flex flex-col items-center px-3 pb-3">
+      <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 flex flex-col items-center px-3">
+        {/* Bottom gap lives inside the sliding box so its bottom edge sits flush
+            with the viewport; the collapsed slide can then hide the whole plate
+            and leave only the 26px chevron tab on screen. */}
         <div
-          className={`pointer-events-auto w-full max-w-[1340px] transition-transform duration-200 ease-out ${
-            dockOpen ? 'translate-y-0' : 'translate-y-[calc(100%-30px)]'
+          className={`pointer-events-auto w-full max-w-[1340px] pb-3 transition-transform duration-200 ease-out ${
+            dockOpen ? 'translate-y-0' : 'translate-y-[calc(100%-26px)]'
           }`}
         >
           <div className="flex justify-center">
             <button
               type="button"
               onClick={() => setDockOpen((v) => !v)}
-              className="flex items-center gap-1.5 px-3.5 py-1 text-[11px] font-medium text-[#cfd5df] bg-[#111720]/95 hover:text-white border border-b-0 border-white/12 rounded-t-md cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 h-[26px] text-[11px] font-medium text-[#cfd5df] bg-[#111720]/95 hover:text-white border border-b-0 border-white/12 rounded-t-md cursor-pointer"
             >
               {dockOpen ? (
                 <>
