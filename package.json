@@ -10,7 +10,7 @@
     "stage": "vite build",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test tests/layout.test.ts tests/ceiling.test.ts tests/ceilingGeometry.test.ts tests/walls.test.ts tests/roomProps.test.ts tests/vt100Cord.test.ts tests/panelFace.test.ts tests/tween.test.ts tests/terminalBuffer.test.ts tests/views.test.ts tests/sceneMode.test.ts"
+    "test": "node --import tsx --test tests/layout.test.ts tests/ceiling.test.ts tests/ceilingGeometry.test.ts tests/walls.test.ts tests/roomProps.test.ts tests/vt100Cord.test.ts tests/panelFace.test.ts tests/tween.test.ts tests/terminalBuffer.test.ts tests/views.test.ts tests/sceneMode.test.ts tests/screenDisplayMode.test.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

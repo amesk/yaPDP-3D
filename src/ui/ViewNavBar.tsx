@@ -5,7 +5,10 @@ import type { ViewId } from '../scene/views/types';
 interface ViewNavBarProps {
   view: ViewId;
   onChange: (view: ViewId) => void;
+  /** The flat text overlay currently covers the 3D view. */
   terminalTextOpen?: boolean;
+  /** The remembered screen presentation of the active terminal. */
+  terminalTextMode?: boolean;
   onToggleTerminalText?: () => void;
 }
 
@@ -17,6 +20,7 @@ export function ViewNavBar({
   view,
   onChange,
   terminalTextOpen = false,
+  terminalTextMode = false,
   onToggleTerminalText,
 }: ViewNavBarProps) {
   const activeGroup = getViewGroupForView(view);
@@ -68,15 +72,16 @@ export function ViewNavBar({
                 {isAfterKeyboard && (
                   <button
                     type="button"
-                    aria-pressed={terminalTextOpen}
+                    aria-pressed={terminalTextMode}
                     onClick={onToggleTerminalText}
-                    className={`px-3 py-1.5 text-[12px] font-medium rounded whitespace-nowrap transition-colors cursor-pointer ${
-                      terminalTextOpen
-                        ? 'bg-[#c4375a] text-white'
-                        : 'text-[#bfc7d2] hover:text-white hover:bg-white/5'
-                    }`}
+                    title={
+                      terminalTextMode
+                        ? 'Переключить экран в 3D CRT (режим запоминается)'
+                        : 'Переключить экран в плоский текстовый режим (режим запоминается)'
+                    }
+                    className="px-3 py-1.5 text-[12px] font-medium rounded whitespace-nowrap transition-colors cursor-pointer text-[#bfc7d2] hover:text-white hover:bg-white/5"
                   >
-                    Текст
+                    {terminalTextMode ? 'CRT' : 'Текст'}
                   </button>
                 )}
               </Fragment>

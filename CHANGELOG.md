@@ -4,6 +4,8 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- fix: the VT52 and VT100 flat text overlay opens only on the "Экран" view; the "Клавиатура" and "Обзор" views always show the 3D terminal, while the remembered "Текст"/"CRT" mode still reopens the overlay when the screen view returns
+- test: screen display mode regression check that the flat text overlay never opens on the terminal keyboard or overview views
 - change: the "Сбоку" and "Сзади" view buttons are removed, so every device group in the view switcher lists only its working camera angles
 - change: the app opens on the named camera preset of the active view with the camera locked to it, while free orbit, pan and zoom stay available through the "Свободная камера" toggle
 - test: view switcher regression check that no device group offers a side or rear angle
@@ -12,6 +14,8 @@ All notable changes to the Racks 3D companion are documented here.
 - fix: the VT52 and VT100 flat text overlay now stacks below the bottom dock and its chevron, so the dock controls stay visible and clickable over the text screen
 - change: the VT52 screen always renders with its authentic white phosphor and the phosphor colour selector is removed from the VT52 dock; the VT100 keeps its phosphor choices
 - change: the VT52 and VT100 flat text mode no longer draws scanlines; it keeps only the phosphor text and background colours of the selected tube
+- feat: one toggle in the top bar switches the VT52 and VT100 screen between the flat text overlay and the 3D CRT; its label shows the mode the next click activates ("Текст" while the CRT is active, "CRT" while the flat text is active), and the chosen mode is remembered per terminal and restored when the terminal screen is opened again
+- test: screen display mode persistence unit tests (per-terminal keys, CRT fallback, missing storage safety)
 - fix: the VT52 and VT100 screen no longer draws a faint rectangular outline around the 80x24 text field, so the characters sit directly on the phosphor background
 - fix: the VT100 demo header fits the 80-column raster, so the trailing "[80x24 MODE]" badge shows its closing bracket instead of being cut off
 - test: terminal buffer regression check that both VT52 and VT100 demo headers keep the complete "[80x24 MODE]" badge

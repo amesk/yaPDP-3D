@@ -26,6 +26,14 @@ import { useASR33Controller } from './state/useASR33Controller';
 import { useLP11Controller } from './state/useLP11Controller';
 import { useVT52Controller } from './state/useVT52Controller';
 import { useVT100Controller } from './state/useVT100Controller';
+import {
+  isTerminalTextOverlayOpen,
+  loadScreenDisplayMode,
+  nextScreenDisplayMode,
+  saveScreenDisplayMode,
+  ScreenDisplayMode,
+  ScreenDisplayTerminal,
+} from './state/screenDisplayMode';
 import { VIEW_REGISTRY, VIEW_TREE } from './scene/views/registry';
 import { DEFAULT_ROOM_PROPS } from './scene/roomLayout';
 import type { DeviceId, RoomPropsState } from './scene/roomLayout';
@@ -93,12 +101,17 @@ export default function App() {
   const [dockOpen, setDockOpen] = useState(true);
   // Same curtain behaviour as the bottom docks, but for the top bar.
   const [topBarOpen, setTopBarOpen] = useState(true);
-  const [terminalTextOpen, setTerminalTextOpen] = useState(false);
+  // Remembered flat-text vs 3D CRT presentation, stored per terminal.
+  const [screenMode, setScreenMode] = useState<
+    Record<ScreenDisplayTerminal, ScreenDisplayMode>
+  >(() => ({
+    vt52: loadScreenDisplayMode('vt52'),
+    vt100: loadScreenDisplayMode('vt100'),
+  }));
   const [exportingKind, setExportingKind] = useState<'suite' | 'panel' | 'room' | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
 
   const handleViewChange = useCallback((nextView: ViewId) => {
-    setTerminalTextOpen(false);
     setView(nextView);
   }, []);
 
@@ -138,6 +151,37 @@ export default function App() {
   const lp11Enabled = view.startsWith('lp11.');
   const vt52Enabled = view.startsWith('vt52.');
   const vt100Enabled = view.startsWith('vt100.');
+
+  // The flat text overlay follows the remembered mode of the active terminal,
+  // so returning to the terminal screen reopens the last chosen presentation.
+  // The keyboard and overview views keep the 3D terminal visible instead.
+  const activeTerminal: ScreenDisplayTerminal | null = vt52Enabled
+    ? 'vt52'
+    : vt100Enabled
+      ? 'vt100'
+      : null;
+  const activeScreenMode: ScreenDisplayMode = activeTerminal ? screenMode[activeTerminal] : 'crt';
+  const terminalTextMode = activeTerminal !== null && activeScreenMode === 'text';
+  const terminalTextOpen = isTerminalTextOverlayOpen(view, activeTerminal, activeScreenMode);
+
+  const applyScreenMode = useCallback(
+    (terminal: ScreenDisplayTerminal, mode: ScreenDisplayMode) => {
+      saveScreenDisplayMode(terminal, mode);
+      setScreenMode((prev) => ({ ...prev, [terminal]: mode }));
+    },
+    [],
+  );
+
+  const handleToggleScreenMode = useCallback(() => {
+    if (!activeTerminal) return;
+    applyScreenMode(activeTerminal, nextScreenDisplayMode(activeScreenMode));
+  }, [activeTerminal, activeScreenMode, applyScreenMode]);
+
+  // Escape or a backdrop click returns the terminal to the 3D CRT and remembers it.
+  const handleCloseTerminalText = useCallback(() => {
+    if (!activeTerminal) return;
+    applyScreenMode(activeTerminal, 'crt');
+  }, [activeTerminal, applyScreenMode]);
 
   // Teletype Model 33 ASR state machine (keyboard capture only on ASR33 views).
   const asr33 = useASR33Controller({
@@ -422,7 +466,8 @@ export default function App() {
             view={view}
             onChange={handleViewChange}
             terminalTextOpen={terminalTextOpen}
-            onToggleTerminalText={() => setTerminalTextOpen((v) => !v)}
+            terminalTextMode={terminalTextMode}
+            onToggleTerminalText={handleToggleScreenMode}
           />
 
           {view !== 'room' && (
@@ -867,7 +912,7 @@ export default function App() {
           showGridGuide={vt52.showGridGuide}
           onInputChange={vt52.handleTerminalInputChange}
           onInputKeyDown={vt52.handleTerminalInputKeyDown}
-          onClose={() => setTerminalTextOpen(false)}
+          onClose={handleCloseTerminalText}
         />
       )}
 
@@ -880,7 +925,7 @@ export default function App() {
           showGridGuide={vt100.showGridGuide}
           onInputChange={vt100.handleTerminalInputChange}
           onInputKeyDown={vt100.handleTerminalInputKeyDown}
-          onClose={() => setTerminalTextOpen(false)}
+          onClose={handleCloseTerminalText}
         />
       )}
     </div>
