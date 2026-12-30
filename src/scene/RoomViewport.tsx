@@ -415,6 +415,8 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       renderer.toneMappingExposure = 1.08;
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
       renderer.shadowMap.enabled = !isSoftwareGl;
+      // three 0.188 removed PCFSoftShadowMap; the penumbra of the key light is
+      // produced by its PCF blur radius instead (see roomEnvironment).
       renderer.shadowMap.type = THREE.PCFShadowMap;
       renderer.setSize(container.clientWidth, container.clientHeight);
       container.appendChild(renderer.domElement);

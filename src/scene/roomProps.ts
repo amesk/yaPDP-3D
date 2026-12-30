@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { DESK_HEIGHT, ROOM_PROPS } from './roomLayout';
+import { DESK_HEIGHT, LAYOUT, ROOM_PROPS } from './roomLayout';
 import type { RoomPropsState } from './roomLayout';
 import type { LightingMode } from './views/types';
 
@@ -27,6 +27,7 @@ export const ROOM_PROP_GROUP_NAMES: Record<keyof RoomPropsState, string> = {
   cabinets: 'RoomPropsCabinets',
   extinguisher: 'RoomPropsExtinguisher',
   tapeShelves: 'RoomPropsTapeShelves',
+  deskItems: 'RoomPropsDeskItems',
 };
 
 // Finishes from the Night Shift room-meta.json palette (linear base colours
@@ -875,6 +876,169 @@ export function createTapeShelves(): THREE.Group {
   return group;
 }
 
+/** Printed shift-log page: heading plus the ruled lines the operator writes on. */
+function createShiftLogTexture(): THREE.CanvasTexture {
+  const width = 256;
+  const height = 320;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#eef1e8';
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = '#2b3340';
+  ctx.font = 'bold 32px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('SHIFT LOG', width / 2, 52);
+
+  ctx.strokeStyle = 'rgba(52, 62, 78, 0.5)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 8; i += 1) {
+    const y = 96 + i * 28;
+    ctx.beginPath();
+    ctx.moveTo(24, y);
+    ctx.lineTo(width - 24, y);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/**
+ * Operator desk dressing on the two terminal desks: a ceramic mug, the SHIFT LOG
+ * clipboard and a pencil. Perfectly empty desktops are what makes a rendered
+ * room read as a furniture catalogue, so the items are deliberately askew and
+ * mirrored between the two desks instead of sitting in a neat row.
+ */
+export function createDeskItems(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = ROOM_PROP_GROUP_NAMES.deskItems;
+
+  const logTex = createShiftLogTexture();
+  const ceramicMat = new THREE.MeshStandardMaterial({
+    name: 'Prop_DeskMug_Ceramic',
+    color: CLASSIC_PUTTY,
+    roughness: 0.34,
+    metalness: 0,
+  });
+  const coffeeMat = new THREE.MeshStandardMaterial({
+    name: 'Prop_DeskMug_Coffee',
+    color: 0x24150c,
+    roughness: 0.22,
+    metalness: 0,
+  });
+  const boardMat = new THREE.MeshStandardMaterial({
+    name: 'Prop_DeskClipboard_Board',
+    color: GRAPHITE_POLYMER,
+    roughness: 0.62,
+    metalness: 0.05,
+  });
+  const clipMat = new THREE.MeshStandardMaterial({
+    name: 'Prop_DeskClipboard_Clip',
+    color: BRIGHT_NICKEL,
+    roughness: 0.3,
+    metalness: 0.9,
+  });
+  const paperMat = new THREE.MeshStandardMaterial({
+    name: 'Prop_ShiftLog_Paper',
+    map: logTex,
+    roughness: 0.78,
+    metalness: 0,
+  });
+  const pencilMat = new THREE.MeshStandardMaterial({
+    name: 'Prop_DeskPencil_Lacquer',
+    color: OCHRE_ENAMEL,
+    roughness: 0.42,
+    metalness: 0,
+  });
+  const graphiteMat = new THREE.MeshStandardMaterial({
+    name: 'Prop_DeskPencil_Graphite',
+    color: 0x2c2c30,
+    roughness: 0.55,
+    metalness: 0.15,
+  });
+
+  const terminals: Array<{ id: 'vt52' | 'vt100'; mirror: number }> = [
+    { id: 'vt52', mirror: 1 },
+    { id: 'vt100', mirror: -1 },
+  ];
+
+  for (const { id, mirror } of terminals) {
+    const placement = LAYOUT[id];
+    // Desk-local frame: items sit straight on the tabletop at DESK_HEIGHT.
+    const anchor = new THREE.Group();
+    anchor.name = `DeskItems_${id}`;
+    anchor.position.set(placement.position[0], DESK_HEIGHT, placement.position[2]);
+    anchor.rotation.y = placement.yaw;
+
+    // --- Ceramic mug on the side the operator keeps free ---
+    const mugBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.032, 0.095, 18),
+      ceramicMat,
+    );
+    mugBody.name = `DeskMug_Body_${id}`;
+    mugBody.position.set(-0.6 * mirror, 0.0475, 0.03);
+
+    const mugCoffee = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), coffeeMat);
+    mugCoffee.name = `DeskMug_Coffee_${id}`;
+    mugCoffee.rotation.x = -Math.PI / 2;
+    mugCoffee.position.set(-0.6 * mirror, 0.089, 0.03);
+
+    const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.006, 8, 16), ceramicMat);
+    mugHandle.name = `DeskMug_Handle_${id}`;
+    mugHandle.position.set(-0.636 * mirror, 0.05, 0.03);
+    mugHandle.rotation.y = Math.PI / 2;
+    anchor.add(mugBody, mugCoffee, mugHandle);
+
+    // --- SHIFT LOG clipboard, turned a few degrees off the desk edge ---
+    const board = new THREE.Mesh(
+      new RoundedBoxGeometry(0.235, 0.012, 0.315, 2, 0.004),
+      boardMat,
+    );
+    board.name = `DeskClipboard_${id}`;
+    board.position.set(0.56 * mirror, 0.006, -0.06);
+    board.rotation.y = 0.21 * mirror;
+
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.27), paperMat);
+    sheet.name = `DeskShiftLog_${id}`;
+    sheet.rotation.x = -Math.PI / 2;
+    sheet.position.set(0, 0.0068, -0.004);
+
+    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.008, 0.022), clipMat);
+    clip.name = `DeskClipboardClip_${id}`;
+    clip.position.set(0, 0.005, -0.145);
+
+    board.add(sheet, clip);
+    anchor.add(board);
+
+    // --- Pencil left across the log ---
+    const pencil = new THREE.Group();
+    pencil.name = `DeskPencil_${id}`;
+    pencil.position.set(0.55 * mirror, 0.019, -0.02);
+    pencil.rotation.y = 0.31 * mirror;
+
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0038, 0.0038, 0.15, 8), pencilMat);
+    shaft.name = 'DeskPencil_Shaft';
+    shaft.rotation.z = Math.PI / 2;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.0038, 0.018, 8), graphiteMat);
+    tip.name = 'DeskPencil_Tip';
+    tip.rotation.z = -Math.PI / 2;
+    tip.position.set(0.084, 0, 0);
+
+    pencil.add(shaft, tip);
+    anchor.add(pencil);
+
+    group.add(anchor);
+  }
+
+  return group;
+}
+
 /**
  * Builds every procedural room detail and returns the shared visibility /
  * lighting contract used by the room environment. Group structure:
@@ -889,7 +1053,8 @@ export function createRoomProps(): RoomPropsApi {
   const cabinets = createCabinets();
   const extinguisher = createExtinguisher();
   const tapeShelves = createTapeShelves();
-  group.add(blinds, chairs, cabinets, extinguisher, tapeShelves);
+  const deskItems = createDeskItems();
+  group.add(blinds, chairs, cabinets, extinguisher, tapeShelves, deskItems);
 
   const groups: Record<keyof RoomPropsState, THREE.Group> = {
     blinds,
@@ -897,6 +1062,7 @@ export function createRoomProps(): RoomPropsApi {
     cabinets,
     extinguisher,
     tapeShelves,
+    deskItems,
   };
 
   // Collect resources once so dispose() releases geometry, materials and the

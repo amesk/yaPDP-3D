@@ -288,6 +288,7 @@ export type RoomPropsState = {
   cabinets: boolean;
   extinguisher: boolean;
   tapeShelves: boolean;
+  deskItems: boolean;
 };
 
 /** All procedural room details are shown by default. */
@@ -297,6 +298,7 @@ export const DEFAULT_ROOM_PROPS: RoomPropsState = {
   cabinets: true,
   extinguisher: true,
   tapeShelves: true,
+  deskItems: true,
 };
 
 export interface BlindsWindowAnchor {
@@ -415,3 +417,74 @@ export const ROOM_PROPS: {
     },
   ],
 };
+
+/**
+ * Soft dark decal that sits on the floor under an object. The room has a single
+ * key light and no screen-space ambient occlusion, so the joint between an
+ * object and the floor stays bright and the object floats. A radial decal puts
+ * that missing occlusion back at practically no rendering cost.
+ */
+export interface ContactShadowPlacement {
+  id: string;
+  /** Centre of the decal on the room floor. */
+  position: Vec3;
+  yaw: number;
+  width: number;
+  depth: number;
+  opacity: number;
+}
+
+/**
+ * Every floor contact shadow of the room: the equipment footprints plus the
+ * floor-standing props (cabinets, tape library, operator chairs). Device decals
+ * come straight from the shared LAYOUT, so they stay in step with placement.
+ */
+export function getContactShadowPlacements(): ContactShadowPlacement[] {
+  const placements: ContactShadowPlacement[] = [];
+
+  for (const device of Object.values(LAYOUT)) {
+    placements.push({
+      id: `device-${device.id}`,
+      position: device.position,
+      yaw: device.yaw,
+      width: device.contactShadow.width,
+      depth: device.contactShadow.depth,
+      opacity: device.contactShadow.opacity,
+    });
+  }
+
+  for (const [index, cabinet] of ROOM_PROPS.cabinets.entries()) {
+    placements.push({
+      id: `cabinet-${index}`,
+      position: cabinet.position,
+      yaw: cabinet.yaw,
+      width: cabinet.width + 0.34,
+      depth: cabinet.depth + 0.42,
+      opacity: 0.7,
+    });
+  }
+
+  for (const [index, shelf] of ROOM_PROPS.tapeShelves.entries()) {
+    placements.push({
+      id: `tape-shelf-${index}`,
+      position: shelf.position,
+      yaw: shelf.yaw,
+      width: shelf.length + 0.3,
+      depth: shelf.depth + 0.36,
+      opacity: 0.72,
+    });
+  }
+
+  for (const [index, chair] of ROOM_PROPS.chairs.entries()) {
+    placements.push({
+      id: `chair-${index}`,
+      position: chair.position,
+      yaw: chair.yaw,
+      width: 0.72,
+      depth: 0.72,
+      opacity: 0.5,
+    });
+  }
+
+  return placements;
+}

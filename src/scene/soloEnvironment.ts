@@ -60,6 +60,8 @@ export function createSoloEnvironment(
   keyLight.shadow.camera.bottom = -sd;
   keyLight.shadow.bias = -0.0005;
   keyLight.shadow.normalBias = 0.02;
+  // Same PCF penumbra as the room rig (PCFSoftShadowMap is gone in three 0.188).
+  keyLight.shadow.radius = 3;
   scene.add(keyLight);
 
   const rimLight = new THREE.DirectionalLight(0x5f9fe8, 1.0);

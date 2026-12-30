@@ -4,7 +4,9 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { createServerFloorTexture } from '../pdp11/panelTextures';
 import { PANEL_MOUNT_POS } from '../pdp11/rackGeometry';
 import { createRoomCeiling } from './roomCeiling';
+import { createRoomContactShadows } from './roomContactShadows';
 import { createRoomProps } from './roomProps';
+import { createRoughnessNoiseTexture } from './roomSurfaceMaps';
 import { createRoomWalls } from './roomWalls';
 import { ROOM_FLOOR_SIZE } from './roomLayout';
 import type { RoomPropsState } from './roomLayout';
@@ -66,6 +68,9 @@ export function createRoomEnvironment(
   keyLight.shadow.camera.bottom = -sd;
   keyLight.shadow.bias = -0.0005;
   keyLight.shadow.normalBias = 0.02;
+  // three 0.188 dropped PCFSoftShadowMap, so the penumbra comes from the PCF
+  // blur radius instead: wider taps soften the contact line of every rack.
+  keyLight.shadow.radius = 3;
   scene.add(keyLight);
 
   const rimLight = new THREE.DirectionalLight(0x5c9ce6, 0.92);
@@ -89,12 +94,18 @@ export function createRoomEnvironment(
 
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const floorTex = createServerFloorTexture(maxAniso);
+  // Wear patches across the raised floor: without them the whole slab shares
+  // one roughness and the specular highlight reads as flat plastic.
+  const floorRoughness = createRoughnessNoiseTexture(1974, 6, 0.3);
+  floorRoughness.repeat.set(4, 4);
   const floorGeo = new THREE.PlaneGeometry(ROOM_FLOOR_SIZE, ROOM_FLOOR_SIZE);
   floorGeo.rotateX(-Math.PI / 2);
   const floorMat = new THREE.MeshStandardMaterial({
     map: floorTex,
+    roughnessMap: floorRoughness,
     color: 0xffffff,
-    roughness: 0.72,
+    // Raised slightly so the noise map averages back to the old 0.72 sheen.
+    roughness: 0.8,
     metalness: 0.1,
   });
   const floor = new THREE.Mesh(floorGeo, floorMat);
@@ -117,6 +128,11 @@ export function createRoomEnvironment(
   const roomProps = createRoomProps();
   scene.add(roomProps.group);
 
+  // Contact shadows ground the equipment and the floor-standing props: the key
+  // light shadow alone leaves the object-floor joint as bright as open floor.
+  const contactShadows = createRoomContactShadows();
+  scene.add(contactShadows.group);
+
   const applyLighting = (mode: LightingMode) => {
     ceiling.applyLighting(mode);
     walls.applyLighting(mode);
@@ -124,14 +140,19 @@ export function createRoomEnvironment(
     if (mode === 'night') {
       scene.background = nightBg.clone();
       fog.color.copy(nightBg);
-      fog.density = 0.055;
+      fog.density = 0.05;
       hemi.color.setHex(0x88acd4);
       hemi.groundColor.setHex(0x241f1c);
-      hemi.intensity = 0.72;
-      keyLight.intensity = 1.45;
-      rimLight.intensity = 0.92;
+      // Night Shift grade: a thin cool fill, a strong warm key and a cold rim,
+      // so every rack has a lit face and a shadow face instead of the even
+      // "whole office ceiling on" wash. The image-based fill is pulled down for
+      // the same reason: it flattens the shadow side back out.
+      hemi.intensity = 0.46;
+      keyLight.intensity = 1.85;
+      rimLight.intensity = 1.05;
       panelSpot.intensity = 2.0;
-      if (softbox) softbox.intensity = 0.55;
+      if (softbox) softbox.intensity = 0.4;
+      scene.environmentIntensity = 0.55;
       floorMat.color.setHex(0x9aa4b2);
       renderer.toneMappingExposure = 1.06;
     } else {
@@ -145,6 +166,7 @@ export function createRoomEnvironment(
       rimLight.intensity = 1.25;
       panelSpot.intensity = 0.9;
       if (softbox) softbox.intensity = 1.25;
+      scene.environmentIntensity = 1;
       floorMat.color.setHex(0xd4dae3);
       renderer.toneMappingExposure = 1.12;
     }
@@ -173,14 +195,17 @@ export function createRoomEnvironment(
     if (softbox) scene.remove(softbox);
     scene.remove(floor, walls.group);
     scene.remove(ceiling.group, ceiling.lights);
-    scene.remove(roomProps.group);
+    scene.remove(roomProps.group, contactShadows.group);
     walls.dispose();
     ceiling.dispose();
     roomProps.dispose();
+    contactShadows.dispose();
 
     floorGeo.dispose();
     floorMat.dispose();
     floorTex.dispose();
+    floorRoughness.dispose();
+    scene.environmentIntensity = 1;
 
     envTex.dispose();
     scene.environment = null;

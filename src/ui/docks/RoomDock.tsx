@@ -4,6 +4,7 @@ import {
   Blinds,
   ChevronDown,
   ChevronUp,
+  Coffee,
   FireExtinguisher,
   Moon,
   Server,
@@ -51,6 +52,12 @@ const ROOM_PROP_TOGGLES: {
     label: 'Полки с лентами',
     title: 'Полки с катушками магнитной ленты',
     Icon: Archive,
+  },
+  {
+    key: 'deskItems',
+    label: 'На столах',
+    title: 'Кружка, планшет SHIFT LOG и карандаш на столах терминалов',
+    Icon: Coffee,
   },
 ];
 

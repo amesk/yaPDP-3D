@@ -4,6 +4,12 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- feat: computer room night lighting re-graded for depth — a thinner cool fill, a stronger warm key from the windows, a colder rim and a dimmer ceiling lamp level, with the image-based fill pulled down, so every rack gets a lit face and a shadow face
+- feat: the key light casts a soft PCF penumbra in the room and the solo studio scenes, so the shadow edge of the equipment fades instead of cutting a hard line
+- feat: floor contact shadows under every device, electrical cabinet, tape library and operator chair, taken from the shared LAYOUT and ROOM_PROPS anchors, so the equipment sits on the raised floor instead of floating
+- feat: the raised floor carries a seamless procedural roughness map that breaks the specular highlight into worn patches instead of one uniform sheet
+- feat: operator desk dressing on the VT52 and VT100 desks — a ceramic mug, a SHIFT LOG clipboard and a pencil, mirrored between the two desks and toggleable from the room dock
+- test: layout unit tests for the contact shadow decals (one per device and per floor-standing prop, anchored on LAYOUT and ROOM_PROPS) and a props test that the desk dressing stays on the tabletop inside the desk footprint
 - feat: computer room dressing with procedural Night Shift props — venetian-blind windows on the back and left walls, operator chairs pulled up to the VT52 and VT100 desks, two filing cabinets and a three-bay magnetic tape library along the right wall, and a wall-mounted fire extinguisher
 - feat: the room overview dock gains per-group toggles for the procedural props (blinds, chairs, cabinets, extinguisher, tape shelves)
 - test: room props unit tests (anchors inside the shell, per-toggle group visibility, night/studio retint, backrest-to-spine clearance)

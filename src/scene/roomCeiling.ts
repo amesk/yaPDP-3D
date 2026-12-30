@@ -44,7 +44,9 @@ const LIP_DEPTH = 0.012;
 const LAMP_STUDIO_COLOR = 0xfff1da;
 const LAMP_NIGHT_COLOR = 0xffd7a4;
 const LAMP_STUDIO_INTENSITY = 1.2;
-const LAMP_NIGHT_INTENSITY = 0.7;
+// Night shift: the troffers only add a warm pool over the equipment. At the old
+// 0.7 the whole ceiling read as "every office lamp on" and flattened the room.
+const LAMP_NIGHT_INTENSITY = 0.45;
 /** Sprinkler heads sit on free tiles, mirrors of the Night Shift ceiling layout. */
 const SPRINKLER_CELLS: ReadonlyArray<readonly [number, number]> = [
   [4, 2],

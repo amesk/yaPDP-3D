@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DESK_FOOTPRINT,
+  getContactShadowPlacements,
   getDeviceWorldAabb,
   getRoomCenter,
   LAYOUT,
   ROOM_BOUNDS,
+  ROOM_PROPS,
   transformLocalToWorld,
   type DeviceId,
 } from '../src/scene/roomLayout';
@@ -37,6 +39,32 @@ test('device footprints do not overlap', () => {
       );
     }
   }
+});
+
+test('every device and floor prop gets one contact shadow decal', () => {
+  const placements = getContactShadowPlacements();
+  const byId = new Map(placements.map((placement) => [placement.id, placement]));
+
+  for (const id of devices) {
+    const decal = byId.get(`device-${id}`);
+    assert.ok(decal, `missing contact shadow for ${id}`);
+    assert.equal(decal.width, LAYOUT[id].contactShadow.width, `${id}: shadow width`);
+    assert.equal(decal.depth, LAYOUT[id].contactShadow.depth, `${id}: shadow depth`);
+    assert.deepEqual(decal.position, LAYOUT[id].position, `${id}: shadow anchor`);
+    assert.equal(decal.yaw, LAYOUT[id].yaw, `${id}: shadow yaw`);
+  }
+
+  for (const decal of placements) {
+    assert.ok(decal.width > 0 && decal.depth > 0, `${decal.id}: degenerate decal`);
+    assert.ok(decal.opacity > 0 && decal.opacity <= 1, `${decal.id}: opacity out of range`);
+    assert.equal(decal.position[1], 0, `${decal.id}: decal must lie on the floor`);
+  }
+
+  assert.equal(
+    placements.length,
+    devices.length + ROOM_PROPS.cabinets.length + ROOM_PROPS.tapeShelves.length + ROOM_PROPS.chairs.length,
+    'one decal per device and per floor-standing prop',
+  );
 });
 
 test('terminal desks carry their terminal and their contact shadow', () => {

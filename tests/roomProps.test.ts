@@ -11,10 +11,13 @@ function installCanvasStub(): void {
   const context = {
     fillStyle: '',
     strokeStyle: '',
+    font: '',
+    textAlign: '',
     lineWidth: 1,
     lineCap: 'butt',
     fillRect() {},
     strokeRect() {},
+    fillText() {},
     beginPath() {},
     moveTo() {},
     lineTo() {},
@@ -28,9 +31,8 @@ function installCanvasStub(): void {
 installCanvasStub();
 const THREE = await import('three');
 const { createRoomProps, ROOM_PROP_GROUP_NAMES } = await import('../src/scene/roomProps');
-const { DEFAULT_ROOM_PROPS, ROOM_CEILING, ROOM_PROPS, ROOM_WALLS } = await import(
-  '../src/scene/roomLayout'
-);
+const { DEFAULT_ROOM_PROPS, DESK_FOOTPRINT, DESK_HEIGHT, LAYOUT, ROOM_CEILING, ROOM_PROPS, ROOM_WALLS } =
+  await import('../src/scene/roomLayout');
 type RoomPropsState = import('../src/scene/roomLayout').RoomPropsState;
 type Vec3Anchor = readonly [number, number, number];
 
@@ -192,7 +194,37 @@ test('setVisible toggles every detail family independently', () => {
     cabinets: true,
     extinguisher: true,
     tapeShelves: true,
+    deskItems: true,
   });
+  props.dispose();
+});
+
+test('desk dressing sits on the terminal desktops inside the desk footprint', () => {
+  const props = createRoomProps();
+  props.setVisible(DEFAULT_ROOM_PROPS);
+  const items = groupOf(props, 'deskItems');
+
+  for (const id of ['vt52', 'vt100'] as const) {
+    const anchor = items.children.find((child) => child.name === `DeskItems_${id}`);
+    assert.ok(anchor, `missing desk dressing for ${id}`);
+
+    const placement = LAYOUT[id];
+    const { box, meshCount } = anchorLocalBox(anchor, placement.position, placement.yaw);
+    assert.ok(meshCount >= 6, `${id}: expected a mug, a clipboard and a pencil`);
+    assert.ok(box.min.y >= DESK_HEIGHT - 0.001, `${id}: dressing sinks into the tabletop`);
+    assert.ok(box.max.y < DESK_HEIGHT + 0.16, `${id}: dressing towers over the tabletop`);
+    assert.ok(Math.abs(box.min.x) < DESK_FOOTPRINT.width / 2, `${id}: dressing hangs off the desk end`);
+    assert.ok(Math.abs(box.max.x) < DESK_FOOTPRINT.width / 2, `${id}: dressing hangs off the desk end`);
+    assert.ok(
+      Math.abs(box.min.z) < DESK_FOOTPRINT.depth / 2,
+      `${id}: dressing hangs off the desk front`,
+    );
+    assert.ok(
+      Math.abs(box.max.z) < DESK_FOOTPRINT.depth / 2,
+      `${id}: dressing hangs off the desk front`,
+    );
+  }
+
   props.dispose();
 });
 
