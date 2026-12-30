@@ -27,16 +27,6 @@ import { useLP11Controller } from './state/useLP11Controller';
 import { useVT52Controller } from './state/useVT52Controller';
 import { useVT100Controller } from './state/useVT100Controller';
 import { VIEW_REGISTRY, VIEW_TREE } from './scene/views/registry';
-import { ASR33_COLS } from './asr33/asr33Buffer';
-import { VT_COLS, VT_ROWS } from './vt100/terminalBuffer';
-import { PHOSPHORS } from './vt100/screenRenderer';
-import {
-  getLineInPage,
-  getPageNumber,
-  LP_COLS,
-  LP_LINES_PER_PAGE,
-} from './lp11/printerBuffer';
-import { PAPER_STOCKS } from './lp11/paperRenderer';
 import { DEFAULT_ROOM_PROPS } from './scene/roomLayout';
 import type { DeviceId, RoomPropsState } from './scene/roomLayout';
 import type { LightingMode, PDP11PanelMode, SceneMode, ViewId } from './scene/views/types';
@@ -51,8 +41,6 @@ import {
   PDP11State,
   createInitialPDP11State,
   formatOctal,
-  getDisplayedAddress,
-  getDisplayedData,
   operateControlSwitch,
   stepPDP11Cycle,
   toggleSwitchBit,
@@ -351,10 +339,6 @@ export default function App() {
     }
   };
 
-  const dispAddr = getDisplayedAddress(machine);
-  const dispData = getDisplayedData(machine);
-  const powered = machine.keylock !== 'OFF';
-
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0f151e] text-[#efeae2] select-none">
       {/* Unobstructed full-viewport 3D Scene */}
@@ -427,116 +411,12 @@ export default function App() {
       {/* Top bar under the same curtain as the bottom docks: the row of views,
           modes and exports slides up, leaving only its tab on screen. */}
       <header
-        className={`pointer-events-none absolute top-0 left-0 right-0 z-10 flex flex-col items-center gap-1 px-5 pt-4 transition-transform duration-200 ease-out ${
+        className={`pointer-events-none absolute top-0 left-0 right-0 z-10 flex flex-col items-center px-5 pt-4 transition-transform duration-200 ease-out ${
           topBarOpen ? 'translate-y-0' : '-translate-y-[calc(100%-30px)]'
         }`}
       >
-        <div className="pointer-events-none flex w-full items-center justify-between gap-4">
-        <div className="pointer-events-auto flex flex-col">
-          <h1 className="text-[18px] font-semibold tracking-tight text-[#f4efe7] leading-tight whitespace-nowrap">
-            {asr33Enabled
-              ? 'Teletype Model 33 ASR'
-              : lp11Enabled
-                ? 'DEC LP11 Line Printer'
-                : vt52Enabled
-                  ? 'DEC VT52'
-                  : vt100Enabled
-                    ? 'DEC VT100'
-                    : 'PDP-11/70'}
-          </h1>
-          {asr33Enabled ? (
-            <div className="flex items-center gap-1.5 text-[12px] text-[#9ea7b4] leading-tight mt-0.5 whitespace-nowrap">
-              <span>1963</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt">110 бод</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt">{ASR33_COLS} колонки</span>
-              <span aria-hidden="true">·</span>
-              <span>{asr33.lineMode}</span>
-              {asr33.lineMode !== 'OFF' && (
-                <>
-                  <span aria-hidden="true">/</span>
-                  <span>{asr33.duplex}</span>
-                </>
-              )}
-            </div>
-          ) : lp11Enabled ? (
-            <div className="flex items-center gap-1.5 text-[12px] text-[#9ea7b4] leading-tight mt-0.5 whitespace-nowrap">
-              <span>1974</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt">{LP_COLS} колонки</span>
-              <span aria-hidden="true">·</span>
-              <span>{lp11.powered ? (lp11.online ? 'ON LINE' : 'OFF LINE') : 'OFF'}</span>
-              <span aria-hidden="true">·</span>
-              <span>{PAPER_STOCKS[lp11.paperStock].shortLabel}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt">
-                Лист {getPageNumber(lp11.paper.currentLine)} · Стр{' '}
-                {getLineInPage(lp11.paper.currentLine)}/{LP_LINES_PER_PAGE}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt">Буфер {lp11.paper.printedCount}</span>
-            </div>
-          ) : vt52Enabled ? (
-            <div className="flex items-center gap-1.5 text-[12px] text-[#9ea7b4] leading-tight mt-0.5 whitespace-nowrap">
-              <span>DECscope 1975</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt">80×24</span>
-              <span aria-hidden="true">·</span>
-              <span>{PHOSPHORS[vt52.phosphor].label}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt">
-                Стр {vt52.terminal.cursorRow + 1}/{VT_ROWS} · Кол {vt52.terminal.cursorCol + 1}/{VT_COLS}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{vt52.showKeypad ? 'Кейпад: Вкл' : 'Кейпад: Выкл'}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt">{vt52.activeKeyCount} клавиш</span>
-            </div>
-          ) : vt100Enabled ? (
-            <div className="flex items-center gap-1.5 text-[12px] text-[#9ea7b4] leading-tight mt-0.5 whitespace-nowrap">
-              <span>1978</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt">80×25</span>
-              <span aria-hidden="true">·</span>
-              <span>{PHOSPHORS[vt100.phosphor].label}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt">
-                Стр {vt100.terminal.cursorRow + 1}/{VT_ROWS} · Кол {vt100.terminal.cursorCol + 1}/{VT_COLS}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt">{vt100.keyCount} клавиш</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt">
-                LED:{' '}
-                {[
-                  vt100.ledOnline ? 'ON LINE' : null,
-                  vt100.ledLocal ? 'LOCAL' : null,
-                  vt100.ledKbdLocked ? 'KBD' : null,
-                  vt100.ledL1 ? 'L1' : null,
-                ]
-                  .filter(Boolean)
-                  .join(' / ') || '—'}
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 text-[12px] text-[#9ea7b4] leading-tight mt-0.5 whitespace-nowrap">
-              <span>H960</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt text-[#d8b4bc]">
-                A {formatOctal(dispAddr, 8)}₈
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-vt text-[#dfd5c4]">
-                D {formatOctal(dispData, 6)}₈
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{!powered ? 'OFF' : machine.running ? 'RUN' : 'HALT'}</span>
-            </div>
-          )}
-        </div>
-
-        <div className="pointer-events-auto flex items-center gap-2">
+        {/* Shared plate for the whole control row, styled after the bottom docks. */}
+        <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-lg bg-[#111720]/95 border border-white/12 shadow-[0_14px_40px_rgba(0,0,0,0.58)] p-2">
           <ViewNavBar
             view={view}
             onChange={handleViewChange}
@@ -557,7 +437,7 @@ export default function App() {
               className={`flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 soloMode
                   ? 'bg-[#c4375a] border-[#c4375a] text-white hover:bg-[#d64569]'
-                  : 'bg-[#1b222c] border-white/14 text-[#f0e8dc] hover:bg-[#252e3c]'
+                  : 'bg-[#1b222c] border-white/25 text-[#f0e8dc] hover:bg-[#252e3c]'
               }`}
             >
               {soloMode ? <Layers className="w-3.5 h-3.5" /> : <Box className="w-3.5 h-3.5" />}
@@ -577,7 +457,7 @@ export default function App() {
             className={`flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               freeCamera
                 ? 'bg-[#c4375a] border-[#c4375a] text-white hover:bg-[#d64569]'
-                : 'bg-[#1b222c] border-white/14 text-[#f0e8dc] hover:bg-[#252e3c]'
+                : 'bg-[#1b222c] border-white/25 text-[#f0e8dc] hover:bg-[#252e3c]'
             }`}
           >
             {freeCamera ? (
@@ -666,7 +546,7 @@ export default function App() {
                 onClick={() => handleExport('panel')}
                 disabled={exportingKind !== null}
                 title="Экспортировать только переднюю панель KY11-LB в GLB"
-                className="flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-semibold rounded-md bg-[#1b222c] border border-white/14 text-[#f0e8dc] hover:bg-[#252e3c] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-semibold rounded-md bg-[#1b222c] border border-white/25 text-[#f0e8dc] hover:bg-[#252e3c] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Unplug className="w-3.5 h-3.5 text-[#df5b7b]" />
                 <span>{exportingKind === 'panel' ? 'Сборка…' : 'GLB панель'}</span>
@@ -685,12 +565,11 @@ export default function App() {
             </>
           )}
         </div>
-        </div>
 
         <button
           type="button"
           onClick={() => setTopBarOpen((v) => !v)}
-          className="pointer-events-auto flex items-center gap-1.5 px-3.5 py-1 text-[11px] font-medium text-[#cfd5df] bg-[#111720]/95 hover:text-white border border-white/12 rounded-b-md cursor-pointer"
+          className="pointer-events-auto flex items-center gap-1.5 px-3.5 py-1 text-[11px] font-medium text-[#cfd5df] bg-[#111720]/95 hover:text-white border border-t-0 border-white/12 rounded-b-md cursor-pointer"
         >
           {topBarOpen ? (
             <>

@@ -25,7 +25,7 @@ export function ViewNavBar({
   return (
     <nav
       aria-label="Виды оборудования"
-      className="hidden lg:flex items-center gap-0.5 p-1 rounded-md bg-[#111720]/90 border border-white/10"
+      className="hidden lg:flex items-center gap-0.5"
     >
       {VIEW_TREE.map((group) => (
         <button

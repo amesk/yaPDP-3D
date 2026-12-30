@@ -4,6 +4,9 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- fix: the collapsed room dock leaves only its chevron tab on screen — the actions plate no longer peeks out below it
+- change: the top-left device title and parameter plate (PDP-11/70, address and data readouts, terminal cursor and LED status) is removed from the 3D views
+- change: the view switcher, mode toggles and GLB export buttons now sit centred on one shared plate in the style of the bottom docks, with stronger borders on the dark buttons so they stay readable
 - feat: the whole top bar — view switcher, mode toggles and GLB export buttons — now collapses under the same curtain as the bottom docks, leaving a "Виды и режимы" tab on screen
 - feat: global "Свободная камера" toggle in the top bar allows or forbids free orbit, pan and zoom in every view, while view switching and camera fly-overs keep working
 - fix: the dark plate behind the cabinet drawer gaps now stands clear of the carcass front and flanks, so the gaps stop flickering between shadow and olive steel
