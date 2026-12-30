@@ -574,12 +574,17 @@ export function createCabinets(): THREE.Group {
     carcass.position.set(0, PLINTH_HEIGHT + carcassHeight / 2, -0.025);
     unit.add(carcass);
 
-    // Dark face behind the drawer gaps, flush with the carcass front.
+    // Dark face seen through the drawer gaps. The carcass reaches z = front -
+    // 0.05 with its side walls at +-(W - 0.04) / 2, and flush-on-flush made the
+    // plate fight the carcass in both directions: its front face lay in the
+    // carcass front plane and its sides in the carcass side planes. The plate
+    // now stands 1 mm proud of the carcass front and 1.5 mm inside its flanks,
+    // so the gaps read as shadow instead of flickering olive steel.
     const drawerArea = carcassHeight - 0.1;
     const drawerHeight = (drawerArea - DRAWER_GAP * (DRAWER_ROWS - 1)) / DRAWER_ROWS;
-    const gapPlate = new THREE.Mesh(new THREE.BoxGeometry(W - 0.04, drawerArea, 0.004), gapMat);
+    const gapPlate = new THREE.Mesh(new THREE.BoxGeometry(W - 0.043, drawerArea, 0.004), gapMat);
     gapPlate.name = 'CabinetGapPlate';
-    gapPlate.position.set(0, PLINTH_HEIGHT + 0.05 + drawerArea / 2, front - 0.052);
+    gapPlate.position.set(0, PLINTH_HEIGHT + 0.05 + drawerArea / 2, front - 0.049);
     unit.add(gapPlate);
 
     // Equipment-gray top cap with a dark recess and four ventilation louvres.

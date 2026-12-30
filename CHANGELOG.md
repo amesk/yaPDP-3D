@@ -4,6 +4,8 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- fix: the dark plate behind the cabinet drawer gaps now stands clear of the carcass front and flanks, so the gaps stop flickering between shadow and olive steel
+- test: cabinet regression check (the gap plate stays proud of the carcass front and inside its flanks)
 - fix: the VT100 coiled keyboard cord runs past the rear-right corner of the casing instead of cutting through the lower base, and ends in the keyboard jack
 - test: VT100 cord regression test (every cord vertex stays outside the lower base and the upper shell volumes)
 - fix: the chrome backrest beam of the operator chairs is closed with end caps, so the spine no longer shows an open tube hole behind the seat

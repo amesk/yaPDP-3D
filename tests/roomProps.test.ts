@@ -353,6 +353,42 @@ test('cabinets match the Night Shift filing columns and stay inside their anchor
   props.dispose();
 });
 
+test('the cabinet gap plate stands proud of the carcass front and inside its flanks', () => {
+  const props = createRoomProps();
+  const unit = groupOf(props, 'cabinets').children.find((child) => child.name === 'Cabinet');
+  assert.ok(unit, 'missing cabinet unit');
+
+  // Both meshes are plain boxes parented straight to the unit, so the geometry
+  // bounding box shifted by its position is the unit-local volume.
+  const volumeOf = (name: string) => {
+    const mesh = namedMeshes(unit, name)[0];
+    assert.ok(mesh, `missing ${name}`);
+    mesh.geometry.computeBoundingBox();
+    const box = mesh.geometry.boundingBox;
+    assert.ok(box, `${name} has no bounding box`);
+    return {
+      maxX: box.max.x + mesh.position.x,
+      maxZ: box.max.z + mesh.position.z,
+    };
+  };
+
+  // Flush-on-flush put the dark gap plate in the very same planes as the
+  // carcass front and flanks, which flickered as olive steel inside the 12 mm
+  // drawer gaps.
+  const carcass = volumeOf('CabinetCarcass');
+  const plate = volumeOf('CabinetGapPlate');
+  assert.ok(
+    plate.maxZ > carcass.maxZ + 0.0005,
+    `gap plate front ${plate.maxZ.toFixed(4)} must stand proud of the carcass front ${carcass.maxZ.toFixed(4)}`,
+  );
+  assert.ok(
+    Math.abs(plate.maxX) < Math.abs(carcass.maxX) - 0.0005,
+    `gap plate flank ${plate.maxX.toFixed(4)} must stay inside the carcass flank ${carcass.maxX.toFixed(4)}`,
+  );
+
+  props.dispose();
+});
+
 test('tape shelves rebuild the three-bay Night Shift library inside their anchors', () => {
   const props = createRoomProps();
   const shelves = groupOf(props, 'tapeShelves');
