@@ -12,7 +12,7 @@ import { VT52KeyDef, VT52_KEY_BY_ID } from '../vt52/keyLayout';
 import { VT100KeyDef, KEY_BY_ID as VT100_KEY_BY_ID } from '../vt100/keyLayout';
 import { exportVT100ToGlb, ExportStats } from '../vt100/glbExporter';
 import { LAYOUT } from './roomLayout';
-import type { DeviceId } from './roomLayout';
+import type { DeviceId, RoomPropsState } from './roomLayout';
 import { createRoomEnvironment } from './roomEnvironment';
 import { createSoloEnvironment } from './soloEnvironment';
 import { createPDP11Device } from './devices/pdp11Device';
@@ -86,6 +86,8 @@ interface RoomViewportProps {
   machineState: PDP11State;
   panelMode: PDP11PanelMode;
   lightingMode: LightingMode;
+  /** Room dock toggles for the procedural room details. */
+  roomProps: RoomPropsState;
   onControlTrigger: (target: PDP11ControlTarget) => void;
   asr33State: ASR33DeviceState;
   asr33Callbacks: ASR33ViewportCallbacks;
@@ -220,6 +222,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       machineState,
       panelMode,
       lightingMode,
+      roomProps,
       onControlTrigger,
       asr33State,
       asr33Callbacks,
@@ -239,6 +242,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     const stateRef = useRef(machineState);
     const panelModeRef = useRef(panelMode);
     const lightingRef = useRef(lightingMode);
+    const roomPropsRef = useRef(roomProps);
     const viewRef = useRef(view);
     const sceneModeRef = useRef(sceneMode);
     const onControlRef = useRef(onControlTrigger);
@@ -255,6 +259,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     stateRef.current = machineState;
     panelModeRef.current = panelMode;
     lightingRef.current = lightingMode;
+    roomPropsRef.current = roomProps;
     viewRef.current = view;
     sceneModeRef.current = sceneMode;
     onControlRef.current = onControlTrigger;
@@ -277,6 +282,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       setView: (viewId: ViewId) => void;
       applySceneMode: (mode: SceneMode) => void;
       applyLighting: (mode: LightingMode) => void;
+      applyRoomProps: (state: RoomPropsState) => void;
       applyPanelMode: (mode: PDP11PanelMode) => void;
       syncMachine: (s: PDP11State) => void;
       pulseControlSwitch: (id: ControlSwitchId, dir: 'up' | 'down') => void;
@@ -434,6 +440,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
 
       const env = createRoomEnvironment(roomScene, renderer, isSoftwareGl);
       env.applyLighting(lightingRef.current);
+      env.setRoomProps(roomPropsRef.current);
 
       // Every device lives inside one room container, so the whole computer room
       // can be exported as a single GLB and visibility-gated per view.
@@ -884,6 +891,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
           env.applyLighting(mode);
           soloEnv.applyLighting(mode);
         },
+        applyRoomProps: (state) => env.setRoomProps(state),
         applyPanelMode: (mode) => {
           pdp11.applyPanelMode(mode);
           env.setPanelDetached(mode === 'detached');
@@ -1126,6 +1134,10 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     useEffect(() => {
       apiRef.current?.applyLighting(lightingMode);
     }, [lightingMode]);
+
+    useEffect(() => {
+      apiRef.current?.applyRoomProps(roomProps);
+    }, [roomProps]);
 
     useEffect(() => {
       if (viewEffectFirst.current) {

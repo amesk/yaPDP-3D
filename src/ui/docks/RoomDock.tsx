@@ -1,4 +1,17 @@
-import { ChevronDown, ChevronUp, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
+import {
+  Archive,
+  Armchair,
+  Blinds,
+  ChevronDown,
+  ChevronUp,
+  FireExtinguisher,
+  Moon,
+  Server,
+  Sun,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type { RoomPropsState } from '../../scene/roomLayout';
 import type { LightingMode } from '../../scene/views/types';
 
 interface RoomDockProps {
@@ -8,12 +21,43 @@ interface RoomDockProps {
   onToggleLighting: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  roomProps: RoomPropsState;
+  onToggleRoomProp: (key: keyof RoomPropsState) => void;
 }
+
+/** Toggles for the procedural room details, in panel order. */
+const ROOM_PROP_TOGGLES: {
+  key: keyof RoomPropsState;
+  label: string;
+  title: string;
+  Icon: typeof Blinds;
+}[] = [
+  {
+    key: 'blinds',
+    label: 'Жалюзи/Окна',
+    title: 'Окна с жалюзи на стенах North и West',
+    Icon: Blinds,
+  },
+  { key: 'chairs', label: 'Кресла', title: 'Кресла операторов у терминалов', Icon: Armchair },
+  { key: 'cabinets', label: 'Электрошкафы', title: 'Электрошкафы вдоль стены', Icon: Server },
+  {
+    key: 'extinguisher',
+    label: 'Огнетушители',
+    title: 'Огнетушитель на стене North',
+    Icon: FireExtinguisher,
+  },
+  {
+    key: 'tapeShelves',
+    label: 'Полки с лентами',
+    title: 'Полки с катушками магнитной ленты',
+    Icon: Archive,
+  },
+];
 
 /**
  * Compact actions dock for the room overview. Exposes the global time-of-day
- * lighting toggle and the audio master switch so both are reachable without
- * opening a specific device view.
+ * lighting toggle, the audio master switch and the toggles of the procedural
+ * room details so all are reachable without opening a specific device view.
  */
 export function RoomDock({
   dockOpen,
@@ -22,6 +66,8 @@ export function RoomDock({
   onToggleLighting,
   soundEnabled,
   onToggleSound,
+  roomProps,
+  onToggleRoomProp,
 }: RoomDockProps) {
   return (
     <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 flex flex-col items-center px-3 pb-3">
@@ -85,6 +131,29 @@ export function RoomDock({
               )}
               <span>Звук: {soundEnabled ? 'вкл' : 'выкл'}</span>
             </button>
+          </div>
+
+          <div className="mt-2 pt-2 border-t border-white/10 flex items-center justify-center gap-2 flex-wrap">
+            {ROOM_PROP_TOGGLES.map(({ key, label, title, Icon }) => {
+              const visible = roomProps[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onToggleRoomProp(key)}
+                  aria-pressed={visible}
+                  title={title}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-[12px] font-medium border cursor-pointer transition-colors ${
+                    visible
+                      ? 'bg-[#1a212c] border-white/12 text-[#d8dce3] hover:text-white'
+                      : 'bg-[#201a1d] border-[#5c3a45] text-[#8d9aa8] hover:text-[#b9c2ce]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

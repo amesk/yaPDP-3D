@@ -36,7 +36,8 @@ import {
   LP_LINES_PER_PAGE,
 } from './lp11/printerBuffer';
 import { PAPER_STOCKS } from './lp11/paperRenderer';
-import type { DeviceId } from './scene/roomLayout';
+import { DEFAULT_ROOM_PROPS } from './scene/roomLayout';
+import type { DeviceId, RoomPropsState } from './scene/roomLayout';
 import type { LightingMode, PDP11PanelMode, SceneMode, ViewId } from './scene/views/types';
 import {
   ADDR_SELECT_LABELS,
@@ -92,6 +93,7 @@ export default function App() {
   const [machine, setMachine] = useState<PDP11State>(() => createInitialPDP11State('unix-idle'));
   const [panelMode, setPanelMode] = useState<PDP11PanelMode>('docked');
   const [lightingMode, setLightingMode] = useState<LightingMode>('night');
+  const [roomProps, setRoomProps] = useState<RoomPropsState>(DEFAULT_ROOM_PROPS);
   const [view, setView] = useState<ViewId>('room');
   // Solo studio rendering of the active device; the room view always stays in the room.
   const [soloMode, setSoloMode] = useState(false);
@@ -104,6 +106,10 @@ export default function App() {
   const handleViewChange = useCallback((nextView: ViewId) => {
     setTerminalTextOpen(false);
     setView(nextView);
+  }, []);
+
+  const handleToggleRoomProp = useCallback((key: keyof RoomPropsState) => {
+    setRoomProps((prev) => ({ ...prev, [key]: !prev[key] }));
   }, []);
 
   const handleDeviceSelect = useCallback(
@@ -354,6 +360,7 @@ export default function App() {
         machineState={machine}
         panelMode={panelMode}
         lightingMode={lightingMode}
+        roomProps={roomProps}
         onControlTrigger={handleControlTrigger}
         onDeviceSelect={handleDeviceSelect}
         asr33State={{
@@ -896,6 +903,8 @@ export default function App() {
           onToggleLighting={() => setLightingMode((m) => (m === 'night' ? 'studio' : 'night'))}
           soundEnabled={soundEnabled}
           onToggleSound={() => setSoundEnabled((s) => !s)}
+          roomProps={roomProps}
+          onToggleRoomProp={handleToggleRoomProp}
         />
       )}
 
