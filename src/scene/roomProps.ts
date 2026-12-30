@@ -320,30 +320,52 @@ export function createChairs(): THREE.Group {
   // its top. The control points above the seat trace the concave rear face of
   // the backrest at a constant ~6 mm gap, so the shell never floats away from
   // its support.
+  const SPINE_SEGMENTS = 36;
+  const SPINE_RADIUS = 0.017;
+  const SPINE_RADIAL = 8;
+  const spineCurve = new THREE.CatmullRomCurve3([
+    // Leaves the gunmetal mechanism, runs back under the seat shell, then
+    // rises behind it and follows the concave shell rear face.
+    new THREE.Vector3(0, 0.315, 0.1),
+    new THREE.Vector3(0, 0.31, 0.18),
+    new THREE.Vector3(0, 0.318, 0.248),
+    new THREE.Vector3(0, 0.36, 0.29),
+    new THREE.Vector3(0, 0.48, 0.297),
+    new THREE.Vector3(0, 0.55, 0.293),
+    new THREE.Vector3(0, 0.62, 0.274),
+    new THREE.Vector3(0, 0.67, 0.2545),
+    new THREE.Vector3(0, 0.72, 0.2428),
+    new THREE.Vector3(0, 0.78, 0.2414),
+    new THREE.Vector3(0, 0.84, 0.2542),
+    new THREE.Vector3(0, 0.88, 0.2745),
+    new THREE.Vector3(0, 0.91, 0.2945),
+    new THREE.Vector3(0, 0.94, 0.3175),
+  ]);
   const backSpineGeo = new THREE.TubeGeometry(
-    new THREE.CatmullRomCurve3([
-      // Leaves the gunmetal mechanism, runs back under the seat shell, then
-      // rises behind it and follows the concave shell rear face.
-      new THREE.Vector3(0, 0.315, 0.1),
-      new THREE.Vector3(0, 0.31, 0.18),
-      new THREE.Vector3(0, 0.318, 0.248),
-      new THREE.Vector3(0, 0.36, 0.29),
-      new THREE.Vector3(0, 0.48, 0.297),
-      new THREE.Vector3(0, 0.55, 0.293),
-      new THREE.Vector3(0, 0.62, 0.274),
-      new THREE.Vector3(0, 0.67, 0.2545),
-      new THREE.Vector3(0, 0.72, 0.2428),
-      new THREE.Vector3(0, 0.78, 0.2414),
-      new THREE.Vector3(0, 0.84, 0.2542),
-      new THREE.Vector3(0, 0.88, 0.2745),
-      new THREE.Vector3(0, 0.91, 0.2945),
-      new THREE.Vector3(0, 0.94, 0.3175),
-    ]),
-    36,
-    0.017,
-    8,
+    spineCurve,
+    SPINE_SEGMENTS,
+    SPINE_RADIUS,
+    SPINE_RADIAL,
     false,
   );
+  // TubeGeometry leaves both ends open, so the chrome backrest beam ended in a
+  // hole instead of a cut face. Cap each end with a disc built from the very
+  // Frenet frame the tube used: its vertices then land on the tube's last ring
+  // and the disc faces outward along the tube tangent.
+  const spineFrame = spineCurve.computeFrenetFrames(SPINE_SEGMENTS, false);
+  const spineCapGeos = [0, 1].map((end) => {
+    const ring = end === 1 ? SPINE_SEGMENTS : 0;
+    const sign = end === 1 ? 1 : -1;
+    const point = spineCurve.getPointAt(end);
+    const normal = spineFrame.normals[ring].clone().multiplyScalar(sign);
+    const binormal = spineFrame.binormals[ring].clone();
+    const tangent = spineFrame.tangents[ring].clone().multiplyScalar(sign);
+    const basis = new THREE.Matrix4().makeBasis(normal, binormal, tangent);
+    const geo = new THREE.CircleGeometry(SPINE_RADIUS, SPINE_RADIAL);
+    geo.applyQuaternion(new THREE.Quaternion().setFromRotationMatrix(basis));
+    geo.translate(point.x, point.y, point.z);
+    return geo;
+  });
   // Back panels are segmented along their height and then bent into a concave
   // profile so the backrest curls away from the chrome spine instead of
   // standing as a flat slab. Plain box geometry keeps a vertex row every 2 cm
@@ -464,6 +486,12 @@ export function createChairs(): THREE.Group {
     const spine = new THREE.Mesh(backSpineGeo, nickelMat);
     spine.name = 'ChairBackSpine';
     unit.add(spine);
+
+    spineCapGeos.forEach((capGeo, index) => {
+      const cap = new THREE.Mesh(capGeo, nickelMat);
+      cap.name = index === 0 ? 'ChairBackSpineCapBottom' : 'ChairBackSpineCapTop';
+      unit.add(cap);
+    });
 
     // Chrome armrest tubes with their rubber pads, one per side.
     [-1, 1].forEach((side, index) => {
