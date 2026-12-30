@@ -1,23 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-import {
-  createContactShadowTexture,
-  createServerFloorTexture,
-} from '../pdp11/panelTextures';
+import { createServerFloorTexture } from '../pdp11/panelTextures';
 import { PANEL_MOUNT_POS } from '../pdp11/rackGeometry';
 import { createRoomCeiling } from './roomCeiling';
 import { createRoomWalls } from './roomWalls';
 import { ROOM_FLOOR_SIZE } from './roomLayout';
-import type { LightingMode, Vec3 } from './views/types';
-
-export interface ContactShadowParams {
-  width: number;
-  depth: number;
-  position: Vec3;
-  yaw?: number;
-  opacity?: number;
-}
+import type { LightingMode } from './views/types';
 
 export interface RoomEnvironmentApi {
   applyLighting: (mode: LightingMode) => void;
@@ -27,7 +16,6 @@ export interface RoomEnvironmentApi {
    * plane it hides, so the high overview camera still looks into an open room.
    */
   syncCeiling: (cameraY: number) => void;
-  createContactShadow: (params: ContactShadowParams) => THREE.Group;
   /**
    * Pre-filtered PMREM environment texture owned by the room environment.
    * Read-only for other consumers (e.g. the solo studio scene): the room
@@ -120,11 +108,6 @@ export function createRoomEnvironment(
   const ceiling = createRoomCeiling(maxAniso, isSoftwareGl);
   scene.add(ceiling.group, ceiling.lights);
 
-  const shadowTex = createContactShadowTexture();
-  const shadowGeos: THREE.BufferGeometry[] = [];
-  const shadowMats: THREE.Material[] = [];
-  const shadowGroups: THREE.Group[] = [];
-
   const applyLighting = (mode: LightingMode) => {
     ceiling.applyLighting(mode);
     walls.applyLighting(mode);
@@ -167,29 +150,6 @@ export function createRoomEnvironment(
     panelSpot.target.updateMatrixWorld();
   };
 
-  const createContactShadow = (params: ContactShadowParams): THREE.Group => {
-    const group = new THREE.Group();
-    group.position.set(params.position[0], 0.001, params.position[2]);
-    group.rotation.y = params.yaw ?? 0;
-
-    const geo = new THREE.PlaneGeometry(params.width, params.depth);
-    const mat = new THREE.MeshBasicMaterial({
-      map: shadowTex,
-      transparent: true,
-      depthWrite: false,
-      opacity: params.opacity ?? 0.85,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.rotation.x = -Math.PI / 2;
-    group.add(mesh);
-
-    scene.add(group);
-    shadowGeos.push(geo);
-    shadowMats.push(mat);
-    shadowGroups.push(group);
-    return group;
-  };
-
   const syncCeiling = (cameraY: number) => {
     ceiling.syncCamera(cameraY);
   };
@@ -201,14 +161,10 @@ export function createRoomEnvironment(
     scene.remove(ceiling.group, ceiling.lights);
     walls.dispose();
     ceiling.dispose();
-    for (const group of shadowGroups) scene.remove(group);
 
     floorGeo.dispose();
     floorMat.dispose();
     floorTex.dispose();
-    shadowTex.dispose();
-    for (const geo of shadowGeos) geo.dispose();
-    for (const mat of shadowMats) mat.dispose();
 
     envTex.dispose();
     scene.environment = null;
@@ -220,7 +176,6 @@ export function createRoomEnvironment(
     applyLighting,
     setPanelDetached,
     syncCeiling,
-    createContactShadow,
     envTexture: envTex,
     dispose,
   };

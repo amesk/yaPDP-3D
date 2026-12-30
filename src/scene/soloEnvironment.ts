@@ -1,19 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-import {
-  createContactShadowTexture,
-  createServerFloorTexture,
-} from '../pdp11/panelTextures';
+import { createServerFloorTexture } from '../pdp11/panelTextures';
 import type { LightingMode } from './views/types';
 
 export interface SoloEnvironmentApi {
   applyLighting: (mode: LightingMode) => void;
-  /**
-   * Resizes the single grounding shadow under the staged device.
-   * Called whenever the solo device changes or the stage is re-entered.
-   */
-  setContactShadow: (width: number, depth: number, opacity: number) => void;
   dispose: () => void;
 }
 
@@ -99,28 +91,6 @@ export function createSoloEnvironment(
   floor.receiveShadow = true;
   scene.add(floor);
 
-  // One reusable grounding shadow; only its scale/opacity follow the device.
-  const shadowTex = createContactShadowTexture();
-  const shadowGeo = new THREE.PlaneGeometry(1, 1);
-  const shadowMat = new THREE.MeshBasicMaterial({
-    map: shadowTex,
-    transparent: true,
-    depthWrite: false,
-    opacity: 0.85,
-  });
-  const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
-  // Plane local Y maps onto world Z after this rotation, so scale.y is depth.
-  shadowMesh.rotation.x = -Math.PI / 2;
-  const shadowGroup = new THREE.Group();
-  shadowGroup.position.set(0, 0.001, 0);
-  shadowGroup.add(shadowMesh);
-  scene.add(shadowGroup);
-
-  const setContactShadow = (width: number, depth: number, opacity: number) => {
-    shadowMesh.scale.set(Math.max(0.01, width), Math.max(0.01, depth), 1);
-    shadowMat.opacity = opacity;
-  };
-
   const applyLighting = (mode: LightingMode) => {
     if (mode === 'night') {
       scene.background = nightBg.clone();
@@ -147,14 +117,10 @@ export function createSoloEnvironment(
     scene.remove(hemi, keyLight, rimLight);
     if (softbox) scene.remove(softbox);
     scene.remove(floor);
-    scene.remove(shadowGroup);
 
     floorGeo.dispose();
     floorMat.dispose();
     floorTex.dispose();
-    shadowGeo.dispose();
-    shadowMat.dispose();
-    shadowTex.dispose();
     ownedEnvTex?.dispose();
 
     scene.environment = null;
@@ -164,7 +130,6 @@ export function createSoloEnvironment(
 
   return {
     applyLighting,
-    setContactShadow,
     dispose,
   };
 }

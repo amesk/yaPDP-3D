@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCrtGlassMaterial } from '../scene/crtGlassMaterial';
 import {
   VT52_KEY_UNIT,
   VT52_KEYS,
@@ -1224,13 +1225,14 @@ export function buildVT52Terminal(
   const screenMaterial = trackMat(
     new THREE.MeshStandardMaterial({
       name: 'VT52_CRT_Phosphor',
-      color: 0xffffff,
+      color: 0x000000,
       map: screenTex,
       emissive: 0xffffff,
       emissiveMap: screenTex,
       emissiveIntensity: 0.96,
-      roughness: 0.16,
-      metalness: 0.04,
+      roughness: 0.88,
+      metalness: 0.0,
+      envMapIntensity: 0.0,
       toneMapped: false,
     }),
   );
@@ -1683,19 +1685,7 @@ export function buildVT52Terminal(
   crtScreenMesh.position.set(0, 0, -0.016);
   crtGroup.add(crtScreenMesh);
 
-  const crtGlassMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      name: 'CRT_Glass_Overlay',
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.05,
-      roughness: 0.06,
-      metalness: 0.08,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
-      depthWrite: false,
-    }),
-  );
+  const crtGlassMat = trackMat(createCrtGlassMaterial('CRT_Glass_Overlay'));
   const crtGlass = new THREE.Mesh(
     trackGeo(buildCurvedCrtScreen(crtW, crtH, 0.0182)),
     crtGlassMat,

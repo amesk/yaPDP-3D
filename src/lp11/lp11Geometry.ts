@@ -621,6 +621,7 @@ export function buildLP11Printer(
       color: 0xf1efe3,
       roughness: 0.90,
       metalness: 0.0,
+      side: THREE.DoubleSide,
     }),
   );
 
@@ -799,44 +800,44 @@ export function buildLP11Printer(
   louvers.computeBoundingSphere();
   cabinetGroup.add(louvers);
 
-  // Brushed steel perimeter beltline collar split cleanly around the lower paper feed throat
-  const beltLeftW = BAY_X_L - CAB_X_L + 0.008;
-  const beltLeft = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(beltLeftW, 0.020, CAB_D + 0.008)),
-    matBrushedSteel,
-  );
-  beltLeft.position.set(CAB_X_L - 0.004 + beltLeftW / 2, PEDESTAL_TOP_Y - 0.004, 0);
-  beltLeft.castShadow = true;
-  beltLeft.receiveShadow = true;
-  cabinetGroup.add(beltLeft);
+  // Single extruded brushed-steel perimeter collar with paper-feed throat cutout
+  // (replaces four overlapping boxes whose coplanar faces caused z-fighting).
+  const collarPad = 0.005;
+  const collarOutX0 = CAB_X_L - collarPad;
+  const collarOutX1 = CAB_X_R + collarPad;
+  const collarOutZ0 = CAB_Z_B - collarPad;
+  const collarOutZ1 = CAB_Z_F + collarPad;
+  const throatZ0 = 0.056;
+  const throatZ1 = 0.2395;
 
-  const beltRightW = CAB_X_R - BAY_X_R + 0.008;
-  const beltRight = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(beltRightW, 0.020, CAB_D + 0.008)),
-    matBrushedSteel,
-  );
-  beltRight.position.set(CAB_X_R + 0.004 - beltRightW / 2, PEDESTAL_TOP_Y - 0.004, 0);
-  beltRight.castShadow = true;
-  beltRight.receiveShadow = true;
-  cabinetGroup.add(beltRight);
+  const collarShape = new THREE.Shape();
+  collarShape.moveTo(collarOutX0, -collarOutZ1);
+  collarShape.lineTo(collarOutX1, -collarOutZ1);
+  collarShape.lineTo(collarOutX1, -collarOutZ0);
+  collarShape.lineTo(collarOutX0, -collarOutZ0);
+  collarShape.closePath();
 
-  const beltRear = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(BAY_X_R - BAY_X_L + 0.008, 0.020, 0.34)),
-    matBrushedSteel,
-  );
-  beltRear.position.set(BAY_CX, PEDESTAL_TOP_Y - 0.004, CAB_Z_B + 0.166);
-  beltRear.castShadow = true;
-  beltRear.receiveShadow = true;
-  cabinetGroup.add(beltRear);
+  const throatHole = new THREE.Path();
+  throatHole.moveTo(BAY_X_L, -throatZ1);
+  throatHole.lineTo(BAY_X_L, -throatZ0);
+  throatHole.lineTo(BAY_X_R, -throatZ0);
+  throatHole.lineTo(BAY_X_R, -throatZ1);
+  throatHole.closePath();
+  collarShape.holes.push(throatHole);
 
-  const beltFront = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(BAY_X_R - BAY_X_L + 0.008, 0.020, 0.045)),
-    matBrushedSteel,
+  const collarGeo = trackGeo(
+    new THREE.ExtrudeGeometry(collarShape, {
+      depth: 0.020,
+      bevelEnabled: false,
+    }),
   );
-  beltFront.position.set(BAY_CX, PEDESTAL_TOP_Y - 0.004, CAB_Z_F - 0.018);
-  beltFront.castShadow = true;
-  beltFront.receiveShadow = true;
-  cabinetGroup.add(beltFront);
+  collarGeo.rotateX(-Math.PI / 2);
+  collarGeo.translate(0, PEDESTAL_TOP_Y - 0.014, 0);
+  const collar = new THREE.Mesh(collarGeo, matBrushedSteel);
+  collar.name = 'Pedestal_Top_Collar';
+  collar.castShadow = true;
+  collar.receiveShadow = true;
+  cabinetGroup.add(collar);
 
   // Thick lower supply fanfold stack resting neatly inside the front-left paper bay!
   const supplyStack = buildFanfoldStack(
@@ -883,8 +884,8 @@ export function buildLP11Printer(
   lowerFeedSheet.receiveShadow = true;
   cabinetGroup.add(lowerFeedSheet);
 
-  // Subtle green-bar stripe bars on the lower feed sheet for continuity
-  const feedStripeGeo = trackGeo(new THREE.BoxGeometry(PAPER_W - 0.036, 0.008, 0.002));
+  // Subtle green-bar stripe bars lying flush along the lower feed sheet for continuity
+  const feedStripeGeo = trackGeo(new THREE.BoxGeometry(PAPER_W - 0.036, 0.008, 0.0006));
   const matGreenBandHint = trackMat(
     new THREE.MeshStandardMaterial({
       name: 'Paper_Stripe_Hint',
@@ -898,9 +899,11 @@ export function buildLP11Printer(
     const t = (i + 0.5) / 14;
     const p = feedSheetCurve.getPoint(t);
     const tang = feedSheetCurve.getTangent(t);
-    const rotX = -Math.atan2(tang.z, tang.y);
-    dummy.position.set(PAPER_CENTER_X, p.y, p.z + 0.0012);
-    dummy.rotation.set(rotX, 0, 0);
+    const tLen = Math.hypot(tang.y, tang.z) || 1;
+    const ny = -tang.z / tLen;
+    const nz = tang.y / tLen;
+    dummy.position.set(PAPER_CENTER_X, p.y + ny * 0.0004, p.z + nz * 0.0004);
+    dummy.rotation.set(Math.atan2(tang.z, tang.y), 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     stripeInst.setMatrixAt(i, dummy.matrix);
@@ -1162,6 +1165,7 @@ export function buildLP11Printer(
   const paperWebGeo = trackGeo(buildPaperWebGeometry(PAPER_W, PAPER_CONTROL_POINTS, 56));
   const paperWebMesh = new THREE.Mesh(paperWebGeo, paperMaterial);
   paperWebMesh.name = 'Paper_Web';
+  paperWebMesh.position.x = PAPER_CENTER_X;
   paperWebMesh.castShadow = false;
   paperWebMesh.receiveShadow = true;
   root.add(paperWebMesh);
@@ -1610,14 +1614,15 @@ export function buildLP11Printer(
   baseOutputStack.position.y = 0.024;
   outputStackGroup.add(baseOutputStack);
 
-  // Continuous descending fanfold sheet linking the top crest of Paper_Web straight down onto the output stack!
+  // Continuous descending fanfold sheet arching cleanly over rearBridge (y=0.855, z=-0.283) to the rear edge of the output stack.
   const drapeCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0.942, -0.108),
-    new THREE.Vector3(0, 0.905, -0.185),
-    new THREE.Vector3(0, 0.818, -0.262),
-    new THREE.Vector3(0, 0.742, -0.340),
+    new THREE.Vector3(0, 0.930, -0.235),
+    new THREE.Vector3(0, 0.892, -0.355),
+    new THREE.Vector3(0, 0.818, -0.460),
+    new THREE.Vector3(0, 0.725, -0.542),
   ]);
-  const drapeSegs = 20;
+  const drapeSegs = 28;
   const drapePts = drapeCurve.getSpacedPoints(drapeSegs);
   const dPos: number[] = [];
   const dUv: number[] = [];
@@ -1642,15 +1647,17 @@ export function buildLP11Printer(
   outputDrapeSheet.receiveShadow = true;
   basketGroup.add(outputDrapeSheet);
 
-  // Subtle matching stripe bands along the descending rear drape sheet
+  // Subtle matching stripe bands lying flush along the descending rear drape sheet
   const drapeStripeInst = new THREE.InstancedMesh(feedStripeGeo, matGreenBandHint, 12);
   for (let i = 0; i < 12; i++) {
     const t = (i + 0.5) / 12;
     const p = drapeCurve.getPoint(t);
     const tang = drapeCurve.getTangent(t);
-    const rotX = -Math.atan2(tang.z, tang.y);
-    dummy.position.set(PAPER_CENTER_X, p.y + 0.0012, p.z - 0.0012);
-    dummy.rotation.set(rotX, 0, 0);
+    const tLen = Math.hypot(tang.y, tang.z) || 1;
+    const ny = -tang.z / tLen;
+    const nz = tang.y / tLen;
+    dummy.position.set(PAPER_CENTER_X, p.y + ny * 0.0004, p.z + nz * 0.0004);
+    dummy.rotation.set(Math.atan2(tang.z, tang.y), 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     drapeStripeInst.setMatrixAt(i, dummy.matrix);

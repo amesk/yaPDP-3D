@@ -8,15 +8,15 @@ import type { ASR33CameraPreset } from './types';
  */
 export const ASR33_PRESET_VIEWS: Record<ASR33CameraPreset, PresetCamera> = {
   overview: {
-    pos: [-0.62, 1.24, 1.50],
+    pos: [-0.01, 1.22, 1.62],
     target: [-0.01, 0.70, -0.02],
   },
   keyboard: {
-    pos: [0.02, 1.04, 0.60],
+    pos: [-0.01, 1.04, 0.60],
     target: [-0.01, 0.75, 0.14],
   },
   paper: {
-    pos: [0.0, 1.18, 0.68],
+    pos: [-0.01, 1.18, 0.68],
     target: [-0.01, 1.04, -0.18],
   },
   tape: {

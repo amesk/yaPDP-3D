@@ -139,6 +139,8 @@ export interface PDP11State {
   switchRegister: number;
   /** Latching ENABLE/HALT switch: true = ENABLE, false = HALT */
   enableSwitch: boolean;
+  /** White LAMP TEST paddle: when true (and powered), illuminates every panel lamp */
+  lampTest: boolean;
   /** Rotary knobs */
   addrSelect: AddrSelectMode;
   dataSelect: DataSelectMode;
@@ -276,6 +278,7 @@ export function createInitialPDP11State(programId = 'unix-idle'): PDP11State {
     keylock: 'POWER',
     switchRegister: meta.defaultSr,
     enableSwitch: true,
+    lampTest: false,
     addrSelect: 'CONS_PHY',
     dataSelect: 'DATA_PATHS',
     addressRegister: startAddr,

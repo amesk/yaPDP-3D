@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCrtGlassMaterial } from '../scene/crtGlassMaterial';
 import {
   KEY_TOTAL_COLS,
   KEY_TOTAL_ROWS,
@@ -816,13 +817,14 @@ export function buildVT100Terminal(
   const screenMaterial = trackMat(
     new THREE.MeshStandardMaterial({
       name: 'VT100_CRT_Phosphor',
-      color: 0xffffff,
+      color: 0x000000,
       map: screenTex,
       emissive: 0xffffff,
       emissiveMap: screenTex,
       emissiveIntensity: 1.0,
-      roughness: 0.14,
-      metalness: 0.05,
+      roughness: 0.88,
+      metalness: 0.0,
+      envMapIntensity: 0.0,
       toneMapped: false,
     }),
   );
@@ -1041,21 +1043,9 @@ export function buildVT100Terminal(
   crtScreenMesh.position.set(0, 0, -0.037);
   frontGroup.add(crtScreenMesh);
 
-  // Subtle curved clear glass reflection dome
+  // Curved CRT glass dome using view-dependent Fresnel and off-axis overhead reflections
   const crtGlassGeo = trackGeo(buildCurvedCrtScreen(crtWidth, crtHeight, 0.017));
-  const crtGlassMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      name: 'CRT_Glass_Overlay',
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.04,
-      roughness: 0.06,
-      metalness: 0.1,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
-      depthWrite: false,
-    }),
-  );
+  const crtGlassMat = trackMat(createCrtGlassMaterial('CRT_Glass_Overlay'));
   const crtGlass = new THREE.Mesh(crtGlassGeo, crtGlassMat);
   crtGlass.name = 'VT100_CRT_Glass';
   crtGlass.position.set(0, 0, -0.034);

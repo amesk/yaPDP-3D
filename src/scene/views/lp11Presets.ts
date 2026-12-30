@@ -8,7 +8,7 @@ import type { LP11CameraPreset } from './types';
  */
 export const LP11_PRESET_VIEWS: Record<LP11CameraPreset, PresetCamera> = {
   overview: {
-    pos: [0.68, 1.18, 1.46],
+    pos: [-0.01, 1.16, 1.60],
     target: [-0.01, 0.56, 0.0],
   },
   paper: {
@@ -16,7 +16,7 @@ export const LP11_PRESET_VIEWS: Record<LP11CameraPreset, PresetCamera> = {
     target: [-0.09, 0.78, 0.02],
   },
   panel: {
-    pos: [0.34, 1.02, 0.54],
+    pos: [0.245, 1.00, 0.56],
     target: [0.245, 0.755, 0.165],
   },
   side: {

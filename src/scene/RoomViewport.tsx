@@ -95,6 +95,116 @@ interface RoomViewportProps {
   vt52Callbacks: VT52ViewportCallbacks;
   vt100State: VT100DeviceState;
   vt100Callbacks: VT100ViewportCallbacks;
+  onDeviceSelect?: (device: DeviceId, targetView?: ViewId) => void;
+}
+
+const DEVICE_PART_VIEWS: Record<
+  DeviceId,
+  ReadonlyArray<{ names: ReadonlySet<string>; view: ViewId }>
+> = {
+  pdp11: [
+    {
+      names: new Set(['PDP11_70_FrontPanel']),
+      view: 'pdp11.panel',
+    },
+  ],
+  asr33: [
+    {
+      names: new Set([
+        'ASR33_Vertical_Paper_Rack',
+        'Paper_Display_Backplate',
+        'Paper_Supply_Roll',
+        'Continuous_Roll_Paper_Web',
+        'Platen_Roller',
+        'Hood_Pivot',
+      ]),
+      view: 'asr33.paper',
+    },
+    {
+      names: new Set(['ASR33_Keyboard']),
+      view: 'asr33.keyboard',
+    },
+  ],
+  lp11: [
+    {
+      names: new Set([
+        'Paper_Supply_Stack',
+        'Paper_Lower_Feed_Web',
+        'Paper_Web',
+        'LP11_Output_Paper_Basket',
+        'Paper_Output_Stack',
+        'Paper_Output_Drape_Web',
+        'Paper_Bail_Bar',
+        'Acoustic_Hood_Window',
+      ]),
+      view: 'lp11.paper',
+    },
+    {
+      names: new Set(['LP11_Operator_Control_Panel']),
+      view: 'lp11.panel',
+    },
+  ],
+  vt52: [
+    {
+      names: new Set([
+        'VT52_CRT_Assembly',
+        'VT52_CRT_Screen',
+        'VT52_CRT_Glass',
+        'CRT_Bezel_Gasket',
+      ]),
+      view: 'vt52.screen',
+    },
+    {
+      names: new Set([
+        'VT52_Keyboard_Deck',
+        'Keyboard_Dark_Faceplate',
+        'VT52_Keys_Main',
+        'VT52_Keys_Keypad',
+      ]),
+      view: 'vt52.keyboard',
+    },
+  ],
+  vt100: [
+    {
+      names: new Set([
+        'VT100_Front_CRT_Assembly',
+        'VT100_CRT_Screen',
+        'VT100_CRT_Glass',
+        'CRT_Hood_Funnel',
+        'CRT_Dark_Top_Band',
+      ]),
+      view: 'vt100.screen',
+    },
+    {
+      names: new Set([
+        'VT100_Keyboard',
+        'Keyboard_Lower_Shell',
+        'Keyboard_Upper_Shell',
+        'VT100_Key_Bed',
+        'Keyboard_Dark_Faceplate',
+        'VT100_Keys',
+      ]),
+      view: 'vt100.keyboard',
+    },
+  ],
+};
+
+function resolvePartView(
+  device: DeviceId,
+  hitObject: THREE.Object3D,
+  deviceRoot: THREE.Object3D,
+): ViewId | undefined {
+  const rules = DEVICE_PART_VIEWS[device];
+  let cur: THREE.Object3D | null = hitObject;
+  while (cur && cur !== deviceRoot) {
+    if (cur.name) {
+      for (const rule of rules) {
+        if (rule.names.has(cur.name)) return rule.view;
+      }
+    }
+    cur = cur.parent;
+  }
+  return undefined;
 }
 
 /**
@@ -119,6 +229,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       vt52Callbacks,
       vt100State,
       vt100Callbacks,
+      onDeviceSelect,
     },
     ref,
   ) {
@@ -139,6 +250,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     const vt52CallbacksRef = useRef(vt52Callbacks);
     const vt100StateRef = useRef(vt100State);
     const vt100CallbacksRef = useRef(vt100Callbacks);
+    const onDeviceSelectRef = useRef(onDeviceSelect);
 
     stateRef.current = machineState;
     panelModeRef.current = panelMode;
@@ -146,6 +258,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     viewRef.current = view;
     sceneModeRef.current = sceneMode;
     onControlRef.current = onControlTrigger;
+    onDeviceSelectRef.current = onDeviceSelect;
 
     const viewEffectFirst = useRef(true);
     const panelEffectFirst = useRef(true);
@@ -355,13 +468,6 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       roomDevicesRoot.add(pdp11.root);
 
       env.setPanelDetached(panelModeRef.current === 'detached');
-      env.createContactShadow({
-        width: placement.contactShadow.width,
-        depth: placement.contactShadow.depth,
-        position: placement.position,
-        yaw: placement.yaw,
-        opacity: placement.contactShadow.opacity,
-      });
 
       const asrPlacement = LAYOUT.asr33;
       const asr33 = createASR33Device({
@@ -373,14 +479,6 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       asr33.root.rotation.y = asrPlacement.yaw;
       roomDevicesRoot.add(asr33.root);
 
-      env.createContactShadow({
-        width: asrPlacement.contactShadow.width,
-        depth: asrPlacement.contactShadow.depth,
-        position: asrPlacement.position,
-        yaw: asrPlacement.yaw,
-        opacity: asrPlacement.contactShadow.opacity,
-      });
-
       const lp11Placement = LAYOUT.lp11;
       const lp11 = createLP11Device({
         maxAniso,
@@ -390,14 +488,6 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       lp11.root.position.set(...lp11Placement.position);
       lp11.root.rotation.y = lp11Placement.yaw;
       roomDevicesRoot.add(lp11.root);
-
-      env.createContactShadow({
-        width: lp11Placement.contactShadow.width,
-        depth: lp11Placement.contactShadow.depth,
-        position: lp11Placement.position,
-        yaw: lp11Placement.yaw,
-        opacity: lp11Placement.contactShadow.opacity,
-      });
 
       const vt52Placement = LAYOUT.vt52;
       const vt52 = createVT52Device({
@@ -410,14 +500,6 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       vt52.root.rotation.y = vt52Placement.yaw;
       roomDevicesRoot.add(vt52.root);
 
-      env.createContactShadow({
-        width: vt52Placement.contactShadow.width,
-        depth: vt52Placement.contactShadow.depth,
-        position: vt52Placement.position,
-        yaw: vt52Placement.yaw,
-        opacity: vt52Placement.contactShadow.opacity,
-      });
-
       const vt100Placement = LAYOUT.vt100;
       const vt100 = createVT100Device({
         maxAniso,
@@ -428,14 +510,6 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       vt100.root.position.set(...vt100Placement.position);
       vt100.root.rotation.y = vt100Placement.yaw;
       roomDevicesRoot.add(vt100.root);
-
-      env.createContactShadow({
-        width: vt100Placement.contactShadow.width,
-        depth: vt100Placement.contactShadow.depth,
-        position: vt100Placement.position,
-        yaw: vt100Placement.yaw,
-        opacity: vt100Placement.contactShadow.opacity,
-      });
 
       const deviceRoots: Record<DeviceId, THREE.Group> = {
         pdp11: pdp11.root,
@@ -488,8 +562,6 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         root.visible = true;
         soloDeviceId = deviceId;
         activeScene = soloScene;
-        const shadow = LAYOUT[deviceId].contactShadow;
-        soloEnv.setContactShadow(shadow.width, shadow.depth, shadow.opacity);
       };
 
       const exitSolo = (deviceId: DeviceId) => {
@@ -630,7 +702,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         return true;
       };
 
-      const updatePointer = (ev: PointerEvent) => {
+      const updatePointer = (ev: PointerEvent | MouseEvent) => {
         const rect = renderer.domElement.getBoundingClientRect();
         pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
         pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
@@ -731,9 +803,50 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         renderer.domElement.style.cursor = active ? 'pointer' : 'grab';
       };
 
+      const handleDoubleClick = (ev: MouseEvent) => {
+        if (ev.button !== 0 || !onDeviceSelectRef.current) return;
+        updatePointer(ev);
+        raycaster.setFromCamera(pointer, camera);
+
+        // Ignore double-clicks that land on an interactive control that would trigger.
+        const controlHits = raycaster.intersectObjects(activeHitMeshes(), false);
+        const hitControl = controlHits.some(
+          (h) => h.distance <= CONTROL_HIT_DISTANCE && isVisibleInHierarchy(h.object),
+        );
+        if (hitControl) return;
+
+        const mountedParent = activeScene === soloScene ? soloScene : roomDevicesRoot;
+        const mountedRoots = DEVICE_IDS.map((id) => deviceRoots[id]).filter(
+          (root) => root.visible && root.parent === mountedParent,
+        );
+        if (mountedRoots.length === 0) return;
+
+        const bodyHits = raycaster.intersectObjects(mountedRoots, true);
+        const bodyHit = bodyHits.find((h) => {
+          if (!(h.object instanceof THREE.Mesh)) return false;
+          if (!isVisibleInHierarchy(h.object)) return false;
+          const mat = h.object.material;
+          if (Array.isArray(mat)) return mat.some((m) => m.visible);
+          return mat.visible;
+        });
+        if (!bodyHit) return;
+
+        let cur: THREE.Object3D | null = bodyHit.object;
+        while (cur) {
+          const owner = DEVICE_IDS.find((id) => deviceRoots[id] === cur);
+          if (owner) {
+            const targetView = resolvePartView(owner, bodyHit.object, deviceRoots[owner]);
+            onDeviceSelectRef.current(owner, targetView);
+            return;
+          }
+          cur = cur.parent;
+        }
+      };
+
       renderer.domElement.addEventListener('pointerdown', handlePointerDown);
       window.addEventListener('pointerup', releasePointer);
       renderer.domElement.addEventListener('pointermove', handlePointerMove);
+      renderer.domElement.addEventListener('dblclick', handleDoubleClick);
 
       const handleResize = () => {
         const w = Math.max(1, container.clientWidth);
@@ -974,6 +1087,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         renderer.domElement.removeEventListener('wheel', interruptTween, true);
         renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
         renderer.domElement.removeEventListener('pointermove', handlePointerMove);
+        renderer.domElement.removeEventListener('dblclick', handleDoubleClick);
         renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
         renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
         controls.removeEventListener('start', onControlStart);

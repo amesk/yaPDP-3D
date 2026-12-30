@@ -10,13 +10,13 @@ import type { VT52CameraPreset } from './types';
  */
 export const VT52_PRESET_VIEWS: Record<VT52CameraPreset, PresetCamera> = {
   overview: {
-    // Classic 3/4 view matching the original DECscope VT52 reference photo
-    pos: [-0.46, 0.36 + DESK_HEIGHT, 0.86],
+    pos: [0.0, 0.34 + DESK_HEIGHT, 0.98],
     target: [0.0, 0.15 + DESK_HEIGHT, -0.01],
   },
   screen: {
-    pos: [-0.096, 0.29 + DESK_HEIGHT, 0.44],
-    target: [-0.096, 0.222 + DESK_HEIGHT, -0.02],
+    // Fitted tightly to the active 80x24 text raster along the CRT normal (~0.205 m from glass apex).
+    pos: [-0.096, 0.2528 + DESK_HEIGHT, 0.1837],
+    target: [-0.096, 0.2221 + DESK_HEIGHT, -0.019],
   },
   keyboard: {
     pos: [0.0, 0.32 + DESK_HEIGHT, 0.56],

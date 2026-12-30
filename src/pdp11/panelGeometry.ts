@@ -31,6 +31,7 @@ import {
 export type PDP11ControlTarget =
   | { kind: 'sr'; bit: number }
   | { kind: 'ctrl'; id: ControlSwitchId }
+  | { kind: 'lampTest' }
   | { kind: 'addrKnob' }
   | { kind: 'dataKnob' }
   | { kind: 'keylock' };
@@ -125,29 +126,36 @@ function createLampHaloTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Molded rim of the DEC paddle: rounded edge thickness and profile inset. */
-const PADDLE_BEVEL = 0.0016;
+/** Molded rim of the DEC paddle: tight edge bevel preserves the thin curved rear ears. */
+const PADDLE_BEVEL = 0.0010;
 
 /**
- * Iconic DEC PDP-11/70 sculpted paddle toggle switch ("boot/wedge" contour):
- * wide back hinge, concave sweeping top ramp, chunky thumb lip and tapered bottom
- * flank. Every corner of the real injection-molded paddle is round, so the profile
- * uses curves only, the rim is beveled generously and the resulting mesh is welded
- * into one smooth surface — no sharp edge is allowed to catch a highlight.
+ * Symmetric DEC PDP-11/70 sculpted paddle toggle switch matching the CAD cross-section:
+ * straight triangular/trowel flanks tapering to a rounded nose, flared shoulders, and
+ * mirror-symmetric curved rear hooded ears wrapping back around the central pivot boss.
+ * Profile is mirrored around y=0; geo.rotateY(-Math.PI / 2) maps +X -> +Z toward the operator.
  */
 function createDecSculptedPaddleGeometry(width: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
-  // Hinge sits at x=0; blade extends outward toward +X.
-  s.moveTo(-0.002, -0.0085);
-  s.lineTo(-0.002, 0.0085); // Hinge back face
-  s.quadraticCurveTo(-0.0015, 0.0132, 0.0045, 0.0131); // Rounded hinge shoulder
-  s.quadraticCurveTo(0.019, 0.0126, 0.0305, 0.0082); // Concave upper ramp swoop
-  s.quadraticCurveTo(0.0375, 0.0068, 0.0400, 0.0046); // Rounded thumb shoulder
-  s.quadraticCurveTo(0.0422, 0.0028, 0.0422, 0.0); // Rounded nose
-  s.quadraticCurveTo(0.0422, -0.0036, 0.0398, -0.0064); // Nose bottom
-  s.quadraticCurveTo(0.0360, -0.0128, 0.0280, -0.0156); // Tapered bottom flank
-  s.quadraticCurveTo(0.0140, -0.0170, 0.0030, -0.0158); // Soft base curve
-  s.quadraticCurveTo(-0.0016, -0.0150, -0.002, -0.0085); // Rounded hinge bottom
+  // Pivot axle center sits at (0, 0); nose extends outward toward +X.
+  s.moveTo(-0.0010, -0.0046); // Lower back of central pivot recess
+  s.lineTo(0.0038, -0.0046); // Step out to inner ear shelf
+  s.lineTo(0.0038, -0.0106); // Lower inner shoulder wall behind ear
+  s.quadraticCurveTo(-0.0008, -0.0114, -0.0058, -0.0102); // Concave inner ear wall
+  s.quadraticCurveTo(-0.0072, -0.0107, -0.0062, -0.0117); // Thin rounded rear ear tip
+  s.quadraticCurveTo(-0.0015, -0.0148, 0.0022, -0.0144); // Convex outer rear hood flare
+  s.quadraticCurveTo(0.0045, -0.0142, 0.0068, -0.0133); // Smooth transition into lower flank
+  s.lineTo(0.0308, -0.0032); // Straight sloped lower flank
+  s.quadraticCurveTo(0.0338, -0.0020, 0.0338, 0.0); // Rounded nose (lower half)
+  // Exact top-to-bottom mirror around y = 0
+  s.quadraticCurveTo(0.0338, 0.0020, 0.0308, 0.0032); // Rounded nose (upper half)
+  s.lineTo(0.0068, 0.0133); // Straight sloped upper flank
+  s.quadraticCurveTo(0.0045, 0.0142, 0.0022, 0.0144); // Smooth transition to upper shoulder
+  s.quadraticCurveTo(-0.0015, 0.0148, -0.0062, 0.0117); // Convex outer rear hood flare
+  s.quadraticCurveTo(-0.0072, 0.0107, -0.0058, 0.0102); // Thin rounded rear ear tip
+  s.quadraticCurveTo(-0.0008, 0.0114, 0.0038, 0.0106); // Concave inner ear wall
+  s.lineTo(0.0038, 0.0046); // Upper inner shoulder wall behind ear
+  s.lineTo(-0.0010, 0.0046); // Step back to central pivot recess
   s.closePath();
 
   const depth = width - 2 * PADDLE_BEVEL;
@@ -155,16 +163,15 @@ function createDecSculptedPaddleGeometry(width: number): THREE.BufferGeometry {
     depth,
     bevelEnabled: true,
     bevelThickness: PADDLE_BEVEL,
-    bevelSize: 0.0014,
+    bevelSize: 0.0008,
     bevelSegments: 4,
-    curveSegments: 12,
+    curveSegments: 14,
   });
   // Center width along Z then rotate so blade protrudes cleanly along +Z, centered on X=0
   geo.translate(0, 0, -depth / 2);
   geo.rotateY(-Math.PI / 2);
 
-  // Weld the extrude seams and re-derive normals so the bevel blends into the faces
-  // instead of drawing a hard crease along every edge of the paddle.
+  // Weld the extrude seams and re-derive normals so the bevel blends smoothly across faces.
   geo.deleteAttribute('normal');
   geo.deleteAttribute('uv');
   const welded = mergeVertices(geo, 1e-5);
@@ -365,48 +372,69 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   flange.receiveShadow = true;
   bezelGroup.add(flange);
 
-  // Straight trapezoidal side cheek profile: wider at base, narrower at top, no middle kink.
-  const cheekShape = new THREE.Shape();
-  cheekShape.moveTo(0, -PANEL_OUTER_H / 2);
-  cheekShape.lineTo(PANEL_DEPTH_BASE + 0.004, -PANEL_OUTER_H / 2);
-  cheekShape.lineTo(0.034, PANEL_OUTER_H / 2);
-  cheekShape.lineTo(0, PANEL_OUTER_H / 2);
-  cheekShape.closePath();
+  // Unified molded putty bezel frame (left/right cheeks, top brow, and bottom lip share
+  // one continuous straight-sloped front face: wider at base, narrower at top, no recessed chin).
+  const bezelBevel = 0.0018;
+  const botShelfH = 0.022;
+  const topBrowH = 0.036;
+  const cheekW = 0.017;
+  const bezelBackZ = 0.006;
+  const bezelFrontBotZ = 0.0518;
+  const bezelFrontTopZ = 0.0418;
 
-  const cheekGeo = trackGeo(
-    new THREE.ExtrudeGeometry(cheekShape, {
-      depth: 0.017,
+  const bezelOuterShape = createRoundedRectShape(
+    PANEL_OUTER_W - 2 * bezelBevel,
+    PANEL_OUTER_H - 2 * bezelBevel,
+    0.003,
+  );
+  const holeLeft = -PANEL_OUTER_W / 2 + cheekW - bezelBevel;
+  const holeRight = PANEL_OUTER_W / 2 - cheekW + bezelBevel;
+  const holeBot = -PANEL_OUTER_H / 2 + botShelfH - bezelBevel;
+  const holeTop = PANEL_OUTER_H / 2 - topBrowH + bezelBevel;
+  const holeR = 0.002;
+  const bezelHole = new THREE.Path();
+  bezelHole.moveTo(holeLeft + holeR, holeBot);
+  bezelHole.lineTo(holeRight - holeR, holeBot);
+  bezelHole.quadraticCurveTo(holeRight, holeBot, holeRight, holeBot + holeR);
+  bezelHole.lineTo(holeRight, holeTop - holeR);
+  bezelHole.quadraticCurveTo(holeRight, holeTop, holeRight - holeR, holeTop);
+  bezelHole.lineTo(holeLeft + holeR, holeTop);
+  bezelHole.quadraticCurveTo(holeLeft, holeTop, holeLeft, holeTop - holeR);
+  bezelHole.lineTo(holeLeft, holeBot + holeR);
+  bezelHole.quadraticCurveTo(holeLeft, holeBot, holeLeft + holeR, holeBot);
+  bezelOuterShape.holes.push(bezelHole);
+
+  const bezelExtrudeDepth = 0.036;
+  const bezelFrameGeo = trackGeo(
+    new THREE.ExtrudeGeometry(bezelOuterShape, {
+      depth: bezelExtrudeDepth,
       bevelEnabled: true,
-      bevelThickness: 0.0020,
-      bevelSize: 0.0018,
+      bevelThickness: bezelBevel,
+      bevelSize: bezelBevel,
       bevelSegments: 2,
+      curveSegments: 8,
     }),
   );
-  cheekGeo.rotateY(-Math.PI / 2);
+  const bezelTotalZ = bezelExtrudeDepth + 2 * bezelBevel;
+  const bPos = bezelFrameGeo.attributes.position;
+  for (let i = 0; i < bPos.count; i++) {
+    const py = bPos.getY(i);
+    const pz = bPos.getZ(i);
+    const u = THREE.MathUtils.clamp((pz + bezelBevel) / bezelTotalZ, 0, 1);
+    const t = THREE.MathUtils.clamp((py + PANEL_OUTER_H / 2) / PANEL_OUTER_H, 0, 1);
+    const zFront = bezelFrontBotZ + t * (bezelFrontTopZ - bezelFrontBotZ);
+    bPos.setZ(i, bezelBackZ + u * (zFront - bezelBackZ));
+  }
+  bPos.needsUpdate = true;
+  bezelFrameGeo.computeVertexNormals();
 
-  const leftCheek = new THREE.Mesh(cheekGeo, puttyBezelMat);
-  leftCheek.position.set(-PANEL_OUTER_W / 2 + 0.017, 0, 0.006);
-  leftCheek.castShadow = true;
-  leftCheek.receiveShadow = true;
-  bezelGroup.add(leftCheek);
+  const bezelFrame = new THREE.Mesh(bezelFrameGeo, puttyBezelMat);
+  bezelFrame.name = 'Bezel_Frame';
+  bezelFrame.castShadow = true;
+  bezelFrame.receiveShadow = true;
+  bezelGroup.add(bezelFrame);
 
-  const rightCheek = new THREE.Mesh(cheekGeo, puttyBezelMat);
-  rightCheek.position.set(PANEL_OUTER_W / 2, 0, 0.006);
-  rightCheek.castShadow = true;
-  rightCheek.receiveShadow = true;
-  bezelGroup.add(rightCheek);
-
-  // Slim vertical upper molded brow hood
-  const topBrow = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(PANEL_OUTER_W, 0.036, 0.036)),
-    puttyBezelMat,
-  );
-  topBrow.position.set(0, PANEL_OUTER_H / 2 - 0.018, 0.024);
-  topBrow.castShadow = true;
-  topBrow.receiveShadow = true;
-  bezelGroup.add(topBrow);
-
-  // Authentic embossed `digital` logo badge molded flush into top-left corner of outer cream bezel
+  // Authentic embossed `digital` logo badge molded flush onto the sloped upper-left brow
   const digitalBadgeTex = trackTex(createBezelDigitalBadgeTexture(maxAniso));
   const digitalBadgeMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -417,32 +445,17 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
       metalness: 0.02,
     }),
   );
+  const badgeY = PANEL_OUTER_H / 2 - topBrowH / 2;
+  const badgeT = (badgeY + PANEL_OUTER_H / 2) / PANEL_OUTER_H;
+  const badgeZ = bezelFrontBotZ + badgeT * (bezelFrontTopZ - bezelFrontBotZ) + 0.0008;
+  const bezelSlopeRad = Math.atan2(bezelFrontTopZ - bezelFrontBotZ, PANEL_OUTER_H);
   const digitalBadge = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(0.066, 0.0165, 0.002)),
     digitalBadgeMat,
   );
-  digitalBadge.position.set(-PANEL_OUTER_W / 2 + 0.052, PANEL_OUTER_H / 2 - 0.018, 0.0428);
+  digitalBadge.position.set(-PANEL_OUTER_W / 2 + 0.052, badgeY, badgeZ);
+  digitalBadge.rotation.x = bezelSlopeRad;
   bezelGroup.add(digitalBadge);
-
-  // Lowered putty shelf tray beneath sculpted switches (clears full DOWN stroke including momentary 0.38 rad).
-  const botShelfH = 0.022;
-  const botShelf = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(PANEL_OUTER_W, botShelfH, PANEL_DEPTH_BASE + 0.006)),
-    puttyBezelMat,
-  );
-  botShelf.position.set(0, -PANEL_OUTER_H / 2 + botShelfH / 2, (PANEL_DEPTH_BASE + 0.006) / 2 + 0.004);
-  botShelf.castShadow = true;
-  botShelf.receiveShadow = true;
-  bezelGroup.add(botShelf);
-
-  // Tiny metallic panel captive latch screw centered on the lowered bottom-right lip under START
-  const latchScrew = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.0040, 0.0040, 0.006, 12)),
-    chromeMat,
-  );
-  latchScrew.rotation.x = Math.PI / 2;
-  latchScrew.position.set(PANEL_OUTER_W / 2 - 0.024, -PANEL_OUTER_H / 2 + botShelfH / 2, 0.049);
-  bezelGroup.add(latchScrew);
 
   // Recessed dark slot throat tucked strictly behind the faceplate plane and between the side cheeks
   const switchThroat = new THREE.Mesh(
@@ -483,15 +496,13 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
 
   const faceTex = trackTex(createPDP11FaceplateTexture(maxAniso));
   const faceMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       map: faceTex,
       bumpMap: faceGrainTex,
-      bumpScale: 0.00022,
-      roughness: 0.28,
-      metalness: 0.04,
-      clearcoat: 0.55,
-      clearcoatRoughness: 0.20,
-      envMapIntensity: 0.95,
+      bumpScale: 0.00018,
+      roughness: 0.62,
+      metalness: 0.02,
+      envMapIntensity: 0.35,
     }),
   );
 
@@ -525,30 +536,40 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   faceSheet.receiveShadow = true;
   faceGroup.add(faceSheet);
 
-  // Subtle, historically restrained ruby-red glow hugging only the smoked lens window
-  const panelGlowLight = new THREE.PointLight(0xff0020, 0.03, 0.22, 2);
+  // Disabled legacy floating PointLight: on the satin-gloss clearcoat faceplate it produced
+  // a single blinking red specular ghost spot in the center. Each LED now renders its own
+  // volumetric ruby dome and additive halo directly around its slot.
+  const panelGlowLight = new THREE.PointLight(0xff0020, 0.0, 0.22, 2);
   panelGlowLight.position.set(-0.04, 0.018, 0.042);
   root.add(panelGlowLight);
 
-  // --- 3. Recessed Volumetric Red Glass Dome Lamps behind Smoked Windows ---
-  // 3.9 mm hemispherical ruby lenses with dark molded bezel rings and un-tonemapped red halos.
+  // --- 3. Recessed Volumetric Red Glass Dome Lamps INSIDE the flat smoked acrylic sheet ---
+  // Smaller authentic ruby lenses (2.9 mm register / 2.4 mm matrix), flattened to stay strictly
+  // behind Acrylic_Cover (z = 0.0064) and centered vertically in each smoked slot.
   const roundLampGeo = trackGeo(
-    new THREE.SphereGeometry(0.0039, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.SphereGeometry(0.0029, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
   );
   roundLampGeo.rotateX(Math.PI / 2);
+  roundLampGeo.scale(1, 1, 0.55);
   const statusLampGeo = roundLampGeo;
-  const lampBezelGeo = trackGeo(new THREE.TorusGeometry(0.0040, 0.00055, 8, 20));
+  const lampBezelGeo = trackGeo(new THREE.TorusGeometry(0.0030, 0.00032, 8, 20));
   const lampBezelMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x160b0e,
-      roughness: 0.42,
-      metalness: 0.12,
-      envMapIntensity: 0.45,
+      roughness: 0.52,
+      metalness: 0.08,
+      envMapIntensity: 0.35,
     }),
   );
-  const matrixDotGeo = trackGeo(new THREE.BoxGeometry(0.0034, 0.0070, 0.0022));
+  const matrixDotGeo = trackGeo(
+    new THREE.SphereGeometry(0.0024, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+  );
+  matrixDotGeo.rotateX(Math.PI / 2);
+  matrixDotGeo.scale(1, 1, 0.55);
+  const matrixBezelGeo = trackGeo(new THREE.TorusGeometry(0.0025, 0.00028, 8, 18));
+  const matrixHaloGeo = trackGeo(new THREE.PlaneGeometry(0.0096, 0.0096));
 
-  const lampHaloGeo = trackGeo(new THREE.PlaneGeometry(0.0145, 0.0145));
+  const lampHaloGeo = trackGeo(new THREE.PlaneGeometry(0.0118, 0.0118));
   const lampHaloTex = trackTex(createLampHaloTexture());
   const lampHaloMat = trackMat(
     new THREE.MeshBasicMaterial({
@@ -561,20 +582,32 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   );
   const lampHalos = new Map<THREE.MeshStandardMaterial, THREE.Mesh>();
   const lampBezelPositions: Array<[number, number]> = [];
+  const matrixBezelPositions: Array<[number, number]> = [];
   const addLampHalo = (mat: THREE.MeshStandardMaterial, lx: number, ly: number) => {
     const halo = new THREE.Mesh(lampHaloGeo, lampHaloMat);
     halo.name = 'LED_Halo';
-    halo.position.set(lx, ly, 0.0051);
+    halo.position.set(lx, ly, 0.0046);
+    halo.renderOrder = 1;
     halo.visible = false;
     faceGroup.add(halo);
     lampHalos.set(mat, halo);
     lampBezelPositions.push([lx, ly]);
   };
+  const addMatrixLampHalo = (mat: THREE.MeshStandardMaterial, lx: number, ly: number) => {
+    const halo = new THREE.Mesh(matrixHaloGeo, lampHaloMat);
+    halo.name = 'LED_Matrix_Halo';
+    halo.position.set(lx, ly, 0.0046);
+    halo.renderOrder = 1;
+    halo.visible = false;
+    faceGroup.add(halo);
+    lampHalos.set(mat, halo);
+    matrixBezelPositions.push([lx, ly]);
+  };
 
-  // ADDRESS 22-bit lamps (sitting cleanly inside dark slots below colored triad bars)
+  // ADDRESS 22-bit lamps (centered vertically inside each smoked slot, clear of colored header bar)
   const addrLeds: THREE.MeshStandardMaterial[] = [];
   for (let bit = 0; bit < 22; bit++) {
-    const [lx, ly] = uvToFaceXY(getSrBitU(bit), FACE_LED_V.addrRow + 0.014);
+    const [lx, ly] = uvToFaceXY(getSrBitU(bit), FACE_LED_V.addrRow + 0.025);
     const mat = trackMat(makeIncandescentLampMat(LAMP_RED_EMISSIVE_HEX, LAMP_OFF_HEX));
     addrLeds[bit] = mat;
     const lamp = new THREE.Mesh(roundLampGeo, mat);
@@ -584,10 +617,10 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
     addLampHalo(mat, lx, ly);
   }
 
-  // DATA 16-bit lamps
+  // DATA 16-bit lamps (centered vertically inside each smoked slot)
   const dataLeds: THREE.MeshStandardMaterial[] = [];
   for (let bit = 0; bit < 16; bit++) {
-    const [lx, ly] = uvToFaceXY(getDataBitU(bit), FACE_LED_V.dataRow + 0.014);
+    const [lx, ly] = uvToFaceXY(getDataBitU(bit), FACE_LED_V.dataRow + 0.025);
     const mat = trackMat(makeIncandescentLampMat(LAMP_RED_EMISSIVE_HEX, LAMP_OFF_HEX));
     dataLeds[bit] = mat;
     const lamp = new THREE.Mesh(roundLampGeo, mat);
@@ -602,7 +635,7 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   STATUS_LED_SPECS.forEach((spec) => {
     const isParity = spec.id === 'parHigh' || spec.id === 'parLow';
     const isAddrNum = spec.id === 'addr16' || spec.id === 'addr18' || spec.id === 'addr22';
-    const vOffset = isParity ? 0.022 : isAddrNum ? 0.022 : 0.024;
+    const vOffset = isParity ? 0.022 : isAddrNum ? 0.024 : 0.025;
     const [lx, ly] = uvToFaceXY(spec.u, spec.v + vOffset);
     const mat = trackMat(makeIncandescentLampMat(LAMP_RED_EMISSIVE_HEX, LAMP_OFF_HEX));
     statusLeds.set(spec.id, mat);
@@ -613,39 +646,83 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
     addLampHalo(mat, lx, ly);
   });
 
-  // Single instanced mesh for the molded dark collar rings seating every glass dome
+  // Single instanced mesh for the thin dark recessed socket rings behind the acrylic cover
   const lampBezels = new THREE.InstancedMesh(lampBezelGeo, lampBezelMat, lampBezelPositions.length);
   lampBezels.name = 'LED_Bezels';
   lampBezelPositions.forEach(([lx, ly], i) => {
-    dummy.position.set(lx, ly, 0.0045);
+    dummy.position.set(lx, ly, 0.0044);
     dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 0.45);
     dummy.updateMatrix();
     lampBezels.setMatrixAt(i, dummy.matrix);
   });
+  dummy.scale.set(1, 1, 1);
   lampBezels.instanceMatrix.needsUpdate = true;
   lampBezels.computeBoundingSphere();
   faceGroup.add(lampBezels);
 
-  // Backlit indicator ticks next to active ADDR SELECT & DATA SELECT matrix words
+  // Round volumetric ruby dome indicators next to ADDR SELECT & DATA SELECT matrix words
   const addrMatrixLeds = new Map<string, THREE.MeshStandardMaterial>();
   ADDR_MATRIX_SPECS.forEach((spec) => {
     const [lx, ly] = uvToFaceXY(spec.u - 0.028, spec.v);
-    const mat = trackMat(makeIncandescentLampMat(LAMP_RED_EMISSIVE_HEX, 0x240c10));
+    const mat = trackMat(makeIncandescentLampMat(LAMP_RED_EMISSIVE_HEX, LAMP_OFF_HEX));
     addrMatrixLeds.set(spec.key, mat);
-    const tick = new THREE.Mesh(matrixDotGeo, mat);
-    tick.position.set(lx, ly, 0.0052);
-    faceGroup.add(tick);
+    const lamp = new THREE.Mesh(matrixDotGeo, mat);
+    lamp.name = `LED_ADDR_MATRIX_${spec.key}`;
+    lamp.position.set(lx, ly, 0.0044);
+    faceGroup.add(lamp);
+    addMatrixLampHalo(mat, lx, ly);
   });
 
   const dataMatrixLeds = new Map<string, THREE.MeshStandardMaterial>();
   DATA_MATRIX_SPECS.forEach((spec) => {
     const [lx, ly] = uvToFaceXY(spec.u - 0.029, spec.v);
-    const mat = trackMat(makeIncandescentLampMat(LAMP_RED_EMISSIVE_HEX, 0x240c10));
+    const mat = trackMat(makeIncandescentLampMat(LAMP_RED_EMISSIVE_HEX, LAMP_OFF_HEX));
     dataMatrixLeds.set(spec.key, mat);
-    const tick = new THREE.Mesh(matrixDotGeo, mat);
-    tick.position.set(lx, ly, 0.0052);
-    faceGroup.add(tick);
+    const lamp = new THREE.Mesh(matrixDotGeo, mat);
+    lamp.name = `LED_DATA_MATRIX_${spec.key}`;
+    lamp.position.set(lx, ly, 0.0044);
+    faceGroup.add(lamp);
+    addMatrixLampHalo(mat, lx, ly);
   });
+
+  const matrixBezels = new THREE.InstancedMesh(
+    matrixBezelGeo,
+    lampBezelMat,
+    matrixBezelPositions.length,
+  );
+  matrixBezels.name = 'LED_Matrix_Bezels';
+  matrixBezelPositions.forEach(([lx, ly], i) => {
+    dummy.position.set(lx, ly, 0.0044);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 0.45);
+    dummy.updateMatrix();
+    matrixBezels.setMatrixAt(i, dummy.matrix);
+  });
+  dummy.scale.set(1, 1, 1);
+  matrixBezels.instanceMatrix.needsUpdate = true;
+  matrixBezels.computeBoundingSphere();
+  faceGroup.add(matrixBezels);
+
+  // Continuous flat glossy smoked acrylic front sheet sealing all lamps inside the panel
+  const acrylicMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x0a0508,
+      transparent: true,
+      opacity: 0.12,
+      roughness: 0.07,
+      metalness: 0.0,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.15,
+      depthWrite: false,
+    }),
+  );
+  const acrylicCover = new THREE.Mesh(facePlaneGeo, acrylicMat);
+  acrylicCover.name = 'Acrylic_Cover';
+  acrylicCover.position.z = 0.0064;
+  acrylicCover.renderOrder = 2;
+  faceGroup.add(acrylicCover);
 
   // --- 4. Keylock Switch (POWER / LOCK / OFF) + Authentic Hanging Beaded Chain! ---
   const [kx, ky] = uvToFaceXY(FACE_KNOB_UV.keylock.u, FACE_KNOB_UV.keylock.v);
@@ -654,7 +731,7 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
     blackKnobMat,
   );
   lockOuterCollar.rotation.x = Math.PI / 2;
-  lockOuterCollar.position.set(kx, ky, 0.0068);
+  lockOuterCollar.position.set(kx, ky, 0.0086);
   faceGroup.add(lockOuterCollar);
 
   const lockNut = new THREE.Mesh(
@@ -662,12 +739,12 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
     chromeMat,
   );
   lockNut.rotation.x = Math.PI / 2;
-  lockNut.position.set(kx, ky, 0.0096);
+  lockNut.position.set(kx, ky, 0.0114);
   faceGroup.add(lockNut);
 
   const keylockPivot = new THREE.Group();
   keylockPivot.name = 'Switch_Keylock';
-  keylockPivot.position.set(kx, ky, 0.0115);
+  keylockPivot.position.set(kx, ky, 0.0133);
   faceGroup.add(keylockPivot);
 
   const lockCore = new THREE.Mesh(
@@ -695,12 +772,12 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
 
   // Delicate hanging chrome beaded ball-chain loop (iconic detail from the reference photo!)
   const chainCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(kx - 0.002, ky - 0.002, 0.029),
-    new THREE.Vector3(kx - 0.011, ky - 0.026, 0.044),
-    new THREE.Vector3(kx - 0.008, ky - 0.068, 0.056),
-    new THREE.Vector3(kx + 0.001, ky - 0.072, 0.058),
-    new THREE.Vector3(kx + 0.006, ky - 0.036, 0.048),
-    new THREE.Vector3(kx + 0.001, ky - 0.004, 0.031),
+    new THREE.Vector3(kx - 0.002, ky - 0.002, 0.031),
+    new THREE.Vector3(kx - 0.011, ky - 0.026, 0.046),
+    new THREE.Vector3(kx - 0.008, ky - 0.068, 0.058),
+    new THREE.Vector3(kx + 0.001, ky - 0.072, 0.060),
+    new THREE.Vector3(kx + 0.006, ky - 0.036, 0.050),
+    new THREE.Vector3(kx + 0.001, ky - 0.004, 0.033),
   ]);
   const beadCount = 34;
   const beadGeo = trackGeo(new THREE.SphereGeometry(0.0014, 6, 6));
@@ -725,7 +802,34 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   keylockPivot.add(keyHit);
   hitMeshes.push(keyHit);
 
-  // --- 5. Two Matte Phenolic Tapered Pointer Knobs (Right of Word Matrices) ---
+  // --- 5. Two Authentic DEC Tapered-Skirt Phenolic Pointer Knobs (Right of Word Matrices) ---
+  // Matches the real PDP-11/70 reference photo: round flared skirt, sculpted tapered pointer
+  // ridge extending toward -X, and a crisp thin white engraved line running along the sloped nose.
+  const knobPointerShape = new THREE.Shape();
+  knobPointerShape.moveTo(0.0085, -0.0044);
+  knobPointerShape.lineTo(0.0085, 0.0044);
+  knobPointerShape.lineTo(-0.0095, 0.0022);
+  knobPointerShape.quadraticCurveTo(-0.0128, 0.0012, -0.0128, 0.0);
+  knobPointerShape.quadraticCurveTo(-0.0128, -0.0012, -0.0095, -0.0022);
+  knobPointerShape.closePath();
+
+  const knobPointerGeo = trackGeo(
+    new THREE.ExtrudeGeometry(knobPointerShape, {
+      depth: 0.0092,
+      bevelEnabled: true,
+      bevelThickness: 0.0010,
+      bevelSize: 0.0009,
+      bevelSegments: 3,
+    }),
+  );
+  const knobIndicatorMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf2ede6,
+      roughness: 0.42,
+      metalness: 0.0,
+    }),
+  );
+
   const createFlutedPointerKnob = (
     name: string,
     u: number,
@@ -735,31 +839,46 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
     const [nx, ny] = uvToFaceXY(u, v);
     const pivot = new THREE.Group();
     pivot.name = name;
-    pivot.position.set(nx, ny, 0.005);
+    pivot.position.set(nx, ny, 0.0064);
     faceGroup.add(pivot);
 
-    const base = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.0108, 0.0128, 0.009, 20)),
+    // Flared circular skirt base
+    const skirt = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.0112, 0.0138, 0.0062, 28)),
       blackKnobMat,
     );
-    base.rotation.x = Math.PI / 2;
-    pivot.add(base);
+    skirt.rotation.x = Math.PI / 2;
+    skirt.position.z = 0.0031;
+    pivot.add(skirt);
 
-    // Tapered DEC winged pointer bar pointing toward -X (toward the word matrices!)
-    const wing = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.022, 0.0085, 0.015)),
+    // Slightly tapered round body
+    const barrel = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.0092, 0.0112, 0.0095, 24)),
       blackKnobMat,
     );
-    wing.position.set(-0.002, 0, 0.0095);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.z = 0.0086;
+    pivot.add(barrel);
+
+    // Molded tapered pointer wing pointing toward -X
+    const wing = new THREE.Mesh(knobPointerGeo, blackKnobMat);
+    wing.position.z = 0.0072;
     pivot.add(wing);
 
-    // Crisp white engraved pointer stripe on top face of knob
-    const stripe = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.016, 0.0018, 0.0018)),
-      creamSpacerMat,
+    // Crisp thin white radial indicator line engraved flush on the front face + nose edge
+    const stripeTop = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.0124, 0.0010, 0.0006)),
+      knobIndicatorMat,
     );
-    stripe.position.set(-0.004, 0, 0.0172);
-    pivot.add(stripe);
+    stripeTop.position.set(-0.0060, 0, 0.0175);
+    pivot.add(stripeTop);
+
+    const stripeNose = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.0007, 0.0010, 0.0082)),
+      knobIndicatorMat,
+    );
+    stripeNose.position.set(-0.0136, 0, 0.0126);
+    pivot.add(stripeNose);
 
     const hit = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.032, 12)),
@@ -787,12 +906,14 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
     { kind: 'dataKnob' },
   );
 
-  // --- 6. Authentic Sculpted Edge-to-Edge DEC Wedge Paddle Switches! ---
-  // Tightly spaced like piano keys matching the exact close-up reference photo
+  // --- 6. Authentic Symmetric Sculpted DEC Paddle Switches (CAD Cross-Section) ---
+  // Tightly spaced like piano keys; pivot clears Acrylic_Cover (z=0.0264), legend tiles, and lower shelf.
+  const PADDLE_UP_RAD = -0.34;
+  const PADDLE_DOWN_RAD = 0.34;
   const paddleGeo = trackGeo(createDecSculptedPaddleGeometry(0.0123));
   const spacerGeo = trackGeo(createDecSculptedPaddleGeometry(0.0121));
-  const switchRowY = -PANEL_OUTER_H / 2 + 0.052;
-  const switchRowZ = 0.024;
+  const switchRowY = -PANEL_OUTER_H / 2 + 0.045;
+  const switchRowZ = 0.030;
 
   const srSwitches: PDP11SwitchHandle[] = [];
   for (let bit = 0; bit < 22; bit++) {
@@ -819,22 +940,42 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
 
     srSwitches[bit] = {
       pivot,
-      targetAngle: 0.36, // Down = 0
-      currentAngle: 0.36,
+      targetAngle: PADDLE_DOWN_RAD, // Down = 0
+      currentAngle: PADDLE_DOWN_RAD,
       momentary: false,
     };
-    pivot.rotation.x = 0.36;
+    pivot.rotation.x = PADDLE_DOWN_RAD;
   }
 
-  // Iconic single cream-ivory divider spacer key right between SR[0] and LOAD ADRS!
+  // Iconic single cream-ivory LAMP TEST paddle right between SR[0] and LOAD ADRS!
   const [spacerX] = uvToFaceXY(SPACER_SWITCH_U, 0);
+  const lampTestPivot = new THREE.Group();
+  lampTestPivot.name = 'Switch_LAMP_TEST';
+  lampTestPivot.position.set(spacerX, switchRowY, switchRowZ);
+  root.add(lampTestPivot);
+
   const spacerKey = new THREE.Mesh(spacerGeo, creamSpacerMat);
   spacerKey.name = 'Spacer_White_Key';
-  spacerKey.position.set(spacerX, switchRowY, switchRowZ);
-  spacerKey.rotation.x = -0.14; // Fixed neutral divider lip matching photo
   spacerKey.castShadow = true;
   spacerKey.receiveShadow = true;
-  root.add(spacerKey);
+  lampTestPivot.add(spacerKey);
+
+  const lampTestHit = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.0135, 0.044, 0.056)),
+    hitProxyMat,
+  );
+  lampTestHit.position.set(0, 0, 0.022);
+  lampTestHit.userData.controlTarget = { kind: 'lampTest' } satisfies PDP11ControlTarget;
+  lampTestPivot.add(lampTestHit);
+  hitMeshes.push(lampTestHit);
+
+  const lampTestHandle: PDP11SwitchHandle = {
+    pivot: lampTestPivot,
+    targetAngle: PADDLE_UP_RAD, // Up = off (matching reference photo)
+    currentAngle: PADDLE_UP_RAD,
+    momentary: true,
+  };
+  lampTestPivot.rotation.x = PADDLE_UP_RAD;
 
   // Right-side 7 Control Paddles (LOAD ADRS, EXAM, DEP, CONT, ENABLE/HALT, S INST, START)
   const ctrlSwitches = new Map<ControlSwitchId, PDP11SwitchHandle>();
@@ -861,7 +1002,7 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
     hitMeshes.push(hit);
 
     const isLatched = spec.id === 'ENABLE_HALT';
-    const restAng = spec.id === 'DEP' ? 0.22 : isLatched ? -0.16 : -0.14;
+    const restAng = spec.id === 'DEP' ? PADDLE_DOWN_RAD : PADDLE_UP_RAD;
     const handle: PDP11SwitchHandle = {
       pivot,
       targetAngle: restAng,
@@ -953,61 +1094,69 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
     const dispData = getDisplayedData(state);
     const stLeds = computeStatusLeds(state);
 
+    const lampTestOn = powered && state.lampTest;
     let litCount = 0;
     for (let bit = 0; bit < 22; bit++) {
-      const on = powered && ((dispAddr >>> bit) & 1) === 1;
+      const on = lampTestOn || (powered && ((dispAddr >>> bit) & 1) === 1);
       if (on) litCount += 1;
-      setLamp(addrLeds[bit], on, 0.72, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
+      setLamp(addrLeds[bit], on, 0.80, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     }
 
     for (let bit = 0; bit < 16; bit++) {
-      const on = powered && ((dispData >>> bit) & 1) === 1;
+      const on = lampTestOn || (powered && ((dispData >>> bit) & 1) === 1);
       if (on) litCount += 1;
-      setLamp(dataLeds[bit], on, 0.72, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
+      setLamp(dataLeds[bit], on, 0.80, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     }
 
     statusLeds.forEach((mat, id) => {
-      const on = Boolean(stLeds[id as keyof typeof stLeds]);
+      const on = lampTestOn || Boolean(stLeds[id as keyof typeof stLeds]);
       if (on) litCount += 1;
-      setLamp(mat, on, 0.70, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
+      setLamp(mat, on, 0.78, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     });
 
-    // Sync matrix indicators beside the two black pointer knobs
+    // Sync round matrix indicators beside the two black pointer knobs
     addrMatrixLeds.forEach((mat, key) => {
-      setLamp(mat, powered && state.addrSelect === key, 0.72, LAMP_RED_LIT_HEX, 0x240c10);
+      setLamp(mat, lampTestOn || (powered && state.addrSelect === key), 0.80, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     });
 
     dataMatrixLeds.forEach((mat, key) => {
-      setLamp(mat, powered && state.dataSelect === key, 0.72, LAMP_RED_LIT_HEX, 0x240c10);
+      setLamp(mat, lampTestOn || (powered && state.dataSelect === key), 0.80, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     });
 
-    panelGlowLight.intensity = powered ? Math.min(0.055, litCount * 0.0028) : 0;
+    void litCount;
+    panelGlowLight.intensity = 0;
 
-    // 22 Switch Register angles (authentic reference: UP sits level at -0.14 rad, DOWN drops cleanly to +0.34 rad!)
+    // 22 Switch Register angles (symmetric CAD throw: UP = -0.34 rad, DOWN = +0.34 rad)
     for (let bit = 0; bit < 22; bit++) {
       const isUp = ((state.switchRegister >>> bit) & 1) === 1;
       const sw = srSwitches[bit];
-      sw.targetAngle = isUp ? -0.18 : 0.34;
+      sw.targetAngle = isUp ? PADDLE_UP_RAD : PADDLE_DOWN_RAD;
       if (immediate) {
         sw.currentAngle = sw.targetAngle;
         sw.pivot.rotation.x = sw.currentAngle;
       }
     }
 
+    lampTestHandle.targetAngle = state.lampTest ? PADDLE_DOWN_RAD : PADDLE_UP_RAD;
+    if (immediate) {
+      lampTestHandle.currentAngle = lampTestHandle.targetAngle;
+      lampTestHandle.pivot.rotation.x = lampTestHandle.currentAngle;
+    }
+
     const eh = ctrlSwitches.get('ENABLE_HALT');
     if (eh) {
-      eh.targetAngle = state.enableSwitch ? -0.18 : 0.34;
+      eh.targetAngle = state.enableSwitch ? PADDLE_UP_RAD : PADDLE_DOWN_RAD;
       if (immediate) {
         eh.currentAngle = eh.targetAngle;
         eh.pivot.rotation.x = eh.currentAngle;
       }
     }
 
-    // Two black pointer knobs sweeping neatly across left-side matrix positions
+    // Two black pointer knobs sweeping in authentic ~20° (ADDR) and 30° (DATA) rotary detents
     const addrIdx = ADDR_SELECT_ORDER.indexOf(state.addrSelect);
     const dataIdx = DATA_SELECT_ORDER.indexOf(state.dataSelect);
-    targetAddrKnobZ = -0.35 + (addrIdx / 7) * 0.72;
-    targetDataKnobZ = -0.28 + (dataIdx / 3) * 0.56;
+    targetAddrKnobZ = -1.22 + (addrIdx / 7) * 2.44;
+    targetDataKnobZ = -0.785 + (dataIdx / 3) * 1.57;
 
     // Keylock exact reference positions: POWER (top-left), LOCK (top-right), OFF (straight down)
     targetKeylockZ =
@@ -1024,9 +1173,9 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   const pulseControlSwitch = (id: ControlSwitchId, direction: 'up' | 'down') => {
     const sw = ctrlSwitches.get(id);
     if (!sw || !sw.momentary) return;
-    sw.targetAngle = direction === 'up' ? -0.28 : 0.38;
+    sw.targetAngle = direction === 'up' ? PADDLE_UP_RAD : PADDLE_DOWN_RAD;
     const t = window.setTimeout(() => {
-      sw.targetAngle = id === 'DEP' ? 0.22 : -0.14;
+      sw.targetAngle = id === 'DEP' ? PADDLE_DOWN_RAD : PADDLE_UP_RAD;
     }, 150);
     pulseTimers.push(t);
   };
@@ -1048,6 +1197,15 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
       }
     }
 
+    if (Math.abs(lampTestHandle.currentAngle - lampTestHandle.targetAngle) > 0.004) {
+      lampTestHandle.currentAngle = dampAngle(
+        lampTestHandle.currentAngle,
+        lampTestHandle.targetAngle,
+        26,
+      );
+      lampTestHandle.pivot.rotation.x = lampTestHandle.currentAngle;
+    }
+
     ctrlSwitches.forEach((sw) => {
       if (Math.abs(sw.currentAngle - sw.targetAngle) > 0.004) {
         sw.currentAngle = dampAngle(sw.currentAngle, sw.targetAngle, 26);
@@ -1066,7 +1224,7 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
     }
 
     if (activeKeylock && !instant) {
-      panelGlowLight.intensity = THREE.MathUtils.clamp(panelGlowLight.intensity, 0.0, 0.055);
+      panelGlowLight.intensity = 0;
     }
 
     return moving;

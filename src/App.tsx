@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { RoomViewport, RoomViewportHandle } from './scene/RoomViewport';
 import { ViewNavBar } from './ui/ViewNavBar';
+import { TerminalTextOverlay } from './ui/TerminalTextOverlay';
 import { ASR33Dock } from './ui/docks/ASR33Dock';
 import { LP11Dock } from './ui/docks/LP11Dock';
 import { VT52Dock } from './ui/docks/VT52Dock';
@@ -23,7 +24,7 @@ import { useASR33Controller } from './state/useASR33Controller';
 import { useLP11Controller } from './state/useLP11Controller';
 import { useVT52Controller } from './state/useVT52Controller';
 import { useVT100Controller } from './state/useVT100Controller';
-import { VIEW_REGISTRY } from './scene/views/registry';
+import { VIEW_REGISTRY, VIEW_TREE } from './scene/views/registry';
 import { ASR33_COLS } from './asr33/asr33Buffer';
 import { VT_COLS, VT_ROWS } from './vt100/terminalBuffer';
 import { PHOSPHORS } from './vt100/screenRenderer';
@@ -34,6 +35,7 @@ import {
   LP_LINES_PER_PAGE,
 } from './lp11/printerBuffer';
 import { PAPER_STOCKS } from './lp11/paperRenderer';
+import type { DeviceId } from './scene/roomLayout';
 import type { LightingMode, PDP11PanelMode, SceneMode, ViewId } from './scene/views/types';
 import {
   ADDR_SELECT_LABELS,
@@ -94,11 +96,38 @@ export default function App() {
   const [soloMode, setSoloMode] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [dockOpen, setDockOpen] = useState(true);
+  const [terminalTextOpen, setTerminalTextOpen] = useState(false);
   const [exportingKind, setExportingKind] = useState<'suite' | 'panel' | 'room' | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
 
+  const handleViewChange = useCallback((nextView: ViewId) => {
+    setTerminalTextOpen(false);
+    setView(nextView);
+  }, []);
+
+  const handleDeviceSelect = useCallback(
+    (device: DeviceId, targetView?: ViewId) => {
+      if (targetView) {
+        handleViewChange(targetView);
+        return;
+      }
+      const group = VIEW_TREE.find((g) => g.id === device);
+      if (group) handleViewChange(group.defaultView);
+    },
+    [handleViewChange],
+  );
+
   const soundRef = useRef(soundEnabled);
   soundRef.current = soundEnabled;
+  const lampTestTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (lampTestTimerRef.current !== null) {
+        window.clearTimeout(lampTestTimerRef.current);
+      }
+    };
+  }, []);
 
   // Active bottom dock follows the uiDock declared by the view registry.
   const activeDock = VIEW_REGISTRY[view]?.uiDock ?? null;
@@ -157,6 +186,29 @@ export default function App() {
           viewportRef.current?.pulseControlSwitch(target.id, target.id === 'DEP' ? 'up' : 'down');
         }
         return next;
+      }
+
+      if (target.kind === 'lampTest') {
+        if (prev.keylock === 'OFF') {
+          if (soundRef.current) playToggleSnap(false);
+          return { ...prev, lampTest: false, note: 'Питание выключено — поверните ключ в POWER' };
+        }
+        if (lampTestTimerRef.current !== null) {
+          window.clearTimeout(lampTestTimerRef.current);
+        }
+        if (soundRef.current) playToggleSnap(false);
+        lampTestTimerRef.current = window.setTimeout(() => {
+          lampTestTimerRef.current = null;
+          if (soundRef.current) playToggleSnap(true);
+          setMachine((cur) =>
+            cur.lampTest ? { ...cur, lampTest: false, note: 'LAMP TEST: завершён' } : cur,
+          );
+        }, 700);
+        return {
+          ...prev,
+          lampTest: true,
+          note: 'LAMP TEST: проверка всех светодиодов',
+        };
       }
 
       if (target.kind === 'addrKnob') {
@@ -286,6 +338,7 @@ export default function App() {
         panelMode={panelMode}
         lightingMode={lightingMode}
         onControlTrigger={handleControlTrigger}
+        onDeviceSelect={handleDeviceSelect}
         asr33State={{
           paper: asr33.paper,
           paperStock: asr33.paperStock,
@@ -448,7 +501,12 @@ export default function App() {
         </div>
 
         <div className="pointer-events-auto flex items-center gap-2">
-          <ViewNavBar view={view} onChange={setView} />
+          <ViewNavBar
+            view={view}
+            onChange={handleViewChange}
+            terminalTextOpen={terminalTextOpen}
+            onToggleTerminalText={() => setTerminalTextOpen((v) => !v)}
+          />
 
           {view !== 'room' && (
             <button
@@ -692,11 +750,20 @@ export default function App() {
                     })}
                   </div>
 
-                  {/* Iconic cream-white divider spacer key between SR[0] and LOAD ADRS */}
-                  <span
-                    aria-hidden="true"
-                    className="w-[10px] h-[30px] mx-1 rounded-[2px] bg-[#dfd8c8] border border-black/50 shrink-0"
-                  />
+                  {/* Iconic cream-white LAMP TEST paddle between SR[0] and LOAD ADRS */}
+                  <button
+                    type="button"
+                    onClick={() => handleControlTrigger({ kind: 'lampTest' })}
+                    aria-pressed={machine.lampTest}
+                    title="LAMP TEST — проверка всех индикаторов панели"
+                    className={`w-[16px] h-[30px] mx-1 rounded-[2px] border text-[7px] font-mono-vt font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                      machine.lampTest
+                        ? 'bg-[#fff4dc] border-[#f03040] text-[#b01020] shadow-[0_0_8px_rgba(240,20,40,0.55)]'
+                        : 'bg-[#dfd8c8] border-black/50 text-[#3c3630] hover:bg-[#eee8d8]'
+                    }`}
+                  >
+                    T
+                  </button>
 
                   {/* Right-Side 7 Control Switches */}
                   <div className="flex items-center gap-[2px] shrink-0">
@@ -818,6 +885,32 @@ export default function App() {
 
       {activeDock === 'vt100' && (
         <VT100Dock ctrl={vt100} dockOpen={dockOpen} onToggleDock={() => setDockOpen((v) => !v)} />
+      )}
+
+      {terminalTextOpen && vt52Enabled && (
+        <TerminalTextOverlay
+          title="DEC VT52"
+          terminal={vt52.terminal}
+          inputText={vt52.inputText}
+          phosphor={vt52.phosphor}
+          showGridGuide={vt52.showGridGuide}
+          onInputChange={vt52.handleTerminalInputChange}
+          onInputKeyDown={vt52.handleTerminalInputKeyDown}
+          onClose={() => setTerminalTextOpen(false)}
+        />
+      )}
+
+      {terminalTextOpen && vt100Enabled && (
+        <TerminalTextOverlay
+          title="DEC VT100"
+          terminal={vt100.terminal}
+          inputText={vt100.inputText}
+          phosphor={vt100.phosphor}
+          showGridGuide={vt100.showGridGuide}
+          onInputChange={vt100.handleTerminalInputChange}
+          onInputKeyDown={vt100.handleTerminalInputKeyDown}
+          onClose={() => setTerminalTextOpen(false)}
+        />
       )}
     </div>
   );

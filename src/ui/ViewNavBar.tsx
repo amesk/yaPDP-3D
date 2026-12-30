@@ -5,14 +5,22 @@ import type { ViewId } from '../scene/views/types';
 interface ViewNavBarProps {
   view: ViewId;
   onChange: (view: ViewId) => void;
+  terminalTextOpen?: boolean;
+  onToggleTerminalText?: () => void;
 }
 
 /**
  * Top-bar view switcher: device groups (Room, PDP-11/70, ...) followed by
  * the sub-angles of the active group.
  */
-export function ViewNavBar({ view, onChange }: ViewNavBarProps) {
+export function ViewNavBar({
+  view,
+  onChange,
+  terminalTextOpen = false,
+  onToggleTerminalText,
+}: ViewNavBarProps) {
   const activeGroup = getViewGroupForView(view);
+  const supportsTextMode = activeGroup.id === 'vt52' || activeGroup.id === 'vt100';
 
   return (
     <nav
@@ -37,20 +45,43 @@ export function ViewNavBar({ view, onChange }: ViewNavBarProps) {
       {activeGroup.views.length > 1 && (
         <Fragment>
           <span aria-hidden="true" className="w-px h-5 bg-white/10 mx-1" />
-          {activeGroup.views.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onChange(item.id)}
-              className={`px-3 py-1.5 text-[12px] font-medium rounded whitespace-nowrap transition-colors cursor-pointer ${
-                view === item.id
-                  ? 'bg-[#c4375a] text-white'
-                  : 'text-[#bfc7d2] hover:text-white hover:bg-white/5'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+          {activeGroup.views.map((item) => {
+            const isAfterKeyboard =
+              supportsTextMode &&
+              onToggleTerminalText &&
+              (item.id === 'vt52.keyboard' || item.id === 'vt100.keyboard');
+            const isActive = !terminalTextOpen && view === item.id;
+
+            return (
+              <Fragment key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => onChange(item.id)}
+                  className={`px-3 py-1.5 text-[12px] font-medium rounded whitespace-nowrap transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#c4375a] text-white'
+                      : 'text-[#bfc7d2] hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  {item.label}
+                </button>
+                {isAfterKeyboard && (
+                  <button
+                    type="button"
+                    aria-pressed={terminalTextOpen}
+                    onClick={onToggleTerminalText}
+                    className={`px-3 py-1.5 text-[12px] font-medium rounded whitespace-nowrap transition-colors cursor-pointer ${
+                      terminalTextOpen
+                        ? 'bg-[#c4375a] text-white'
+                        : 'text-[#bfc7d2] hover:text-white hover:bg-white/5'
+                    }`}
+                  >
+                    Текст
+                  </button>
+                )}
+              </Fragment>
+            );
+          })}
         </Fragment>
       )}
     </nav>
