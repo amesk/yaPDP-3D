@@ -1022,10 +1022,13 @@ export function createDeskItems(): THREE.Group {
     mugCoffee.rotation.x = -Math.PI / 2;
     mugCoffee.position.set(-0.6 * mirror, 0.089, 0.03);
 
+    // TorusGeometry lays its loop in the XY plane with the hole along Z, so the
+    // ring already spans the radial and vertical axes with a sideways opening —
+    // the natural grip. Yawing it by 90 degrees would face the hole into the
+    // ceramic wall instead.
     const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.006, 8, 16), ceramicMat);
     mugHandle.name = `DeskMug_Handle_${id}`;
     mugHandle.position.set(-0.636 * mirror, 0.05, 0.03);
-    mugHandle.rotation.y = Math.PI / 2;
     anchor.add(mugBody, mugCoffee, mugHandle);
 
     // --- SHIFT LOG clipboard, turned a few degrees off the desk edge ---

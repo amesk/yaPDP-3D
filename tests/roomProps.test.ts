@@ -228,6 +228,81 @@ test('desk dressing sits on the terminal desktops inside the desk footprint', ()
   props.dispose();
 });
 
+test('the desk mug handle forms a vertical grip loop attached to the body', () => {
+  const props = createRoomProps();
+  props.setVisible(DEFAULT_ROOM_PROPS);
+  props.group.updateMatrixWorld(true);
+  const items = groupOf(props, 'deskItems');
+
+  // Narrowest wall of the 0.032 / 0.036 tapered cylinder.
+  const WALL_RADIUS = 0.032;
+
+  for (const id of ['vt52', 'vt100'] as const) {
+    const anchor = items.children.find((child) => child.name === `DeskItems_${id}`);
+    assert.ok(anchor, `missing desk dressing for ${id}`);
+    const body = namedMeshes(anchor, `DeskMug_Body_${id}`)[0];
+    const handle = namedMeshes(anchor, `DeskMug_Handle_${id}`)[0];
+    assert.ok(body instanceof THREE.Mesh, `${id}: missing mug body`);
+    assert.ok(handle instanceof THREE.Mesh, `${id}: missing mug handle`);
+
+    // Horizontal direction from the mug axis to the handle centre.
+    const bodyCentre = body.getWorldPosition(new THREE.Vector3());
+    const handleCentre = handle.getWorldPosition(new THREE.Vector3());
+    const radial = handleCentre.clone().sub(bodyCentre);
+    radial.y = 0;
+    radial.normalize();
+    const tangent = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), radial).normalize();
+
+    // The torus hole is the local Z axis: it has to stay horizontal and
+    // tangential, otherwise the loop is yawed into the ceramic wall.
+    const holeAxis = new THREE.Vector3(0, 0, 1).transformDirection(handle.matrixWorld);
+    assert.ok(Math.abs(holeAxis.y) < 1e-6, `${id}: mug handle hole is tilted by ${holeAxis.y}`);
+    assert.ok(
+      Math.abs(holeAxis.dot(radial)) < 1e-6,
+      `${id}: mug handle hole faces the body (${holeAxis.dot(radial).toFixed(3)}) instead of sideways`,
+    );
+
+    const position = handle.geometry.getAttribute('position') as THREE_TYPES.BufferAttribute;
+    const vertex = new THREE.Vector3();
+    let minTangential = Infinity;
+    let maxTangential = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let minReach = Infinity;
+    let maxReach = -Infinity;
+    for (let i = 0; i < position.count; i += 1) {
+      vertex.fromBufferAttribute(position, i).applyMatrix4(handle.matrixWorld);
+      const tangential = vertex.dot(tangent);
+      minTangential = Math.min(minTangential, tangential);
+      maxTangential = Math.max(maxTangential, tangential);
+      minY = Math.min(minY, vertex.y);
+      maxY = Math.max(maxY, vertex.y);
+      const reach = Math.hypot(vertex.x - bodyCentre.x, vertex.z - bodyCentre.z);
+      minReach = Math.min(minReach, reach);
+      maxReach = Math.max(maxReach, reach);
+    }
+
+    // A tall, thin loop: vertical grip, tube-thick across the hand.
+    assert.ok(maxY - minY > 0.05, `${id}: mug handle loop is only ${(maxY - minY).toFixed(3)} m tall`);
+    assert.ok(
+      maxTangential - minTangential < 0.02,
+      `${id}: mug handle spans ${(maxTangential - minTangential).toFixed(3)} m across the grip`,
+    );
+
+    // Attached: the near tube sinks into the ceramic wall, the far tube sticks out.
+    assert.ok(
+      minReach < WALL_RADIUS - 0.005,
+      `${id}: mug handle floats ${minReach.toFixed(4)} m away from the body`,
+    );
+    assert.ok(
+      maxReach > WALL_RADIUS + 0.02,
+      `${id}: mug handle barely protrudes (${maxReach.toFixed(4)} m from the axis)`,
+    );
+  }
+
+  props.dispose();
+});
+
 test('lighting mode retunes the self-lit glazing and blind stripes', () => {
   const props = createRoomProps();
   const materials = new Map<string, any>();

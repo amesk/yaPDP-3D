@@ -4,6 +4,8 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- fix: the desk mug handle stands as a vertical grip loop on the side of the cup instead of a ring yawed sideways into the wall
+- test: desk mug handle regression check (vertical loop, sideways opening, tube still sunk into the ceramic wall)
 - fix: the collapsed room dock leaves only its chevron tab on screen — the actions plate no longer peeks out below it
 - change: the top-left device title and parameter plate (PDP-11/70, address and data readouts, terminal cursor and LED status) is removed from the 3D views
 - change: the view switcher, mode toggles and GLB export buttons now sit centred on one shared plate in the style of the bottom docks, with stronger borders on the dark buttons so they stay readable
