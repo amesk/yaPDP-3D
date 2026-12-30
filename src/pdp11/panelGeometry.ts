@@ -69,25 +69,32 @@ export const PANEL_OUTER_H = 0.264;
 export const PANEL_DEPTH_BASE = 0.040;
 const FACE_TILT_RAD = 0.0; // Strictly vertical faceplate matching the real H960 PDP-11/70 photo
 
-/** Unlit garnet lens face, measured on the Night Shift scan (dark rose, not black). */
-const LAMP_OFF_HEX = 0x341f29;
+/**
+ * Deep ruby-glass lens colors calibrated for ACESFilmicToneMapping (exposure 1.08).
+ * Keeping linear emissive below ACES's highlight shoulder and lit diffuse dark ruby
+ * prevents bright red from skewing into orange under warm room spotlights.
+ */
+const LAMP_OFF_HEX = 0x380c12;
+const LAMP_RED_LIT_HEX = 0x660008;
+const LAMP_RED_EMISSIVE_HEX = 0xff0022;
 
-function makeIncandescentLampMat(colorHex: number, offHex: number): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+function makeIncandescentLampMat(colorHex: number, offHex: number): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
     color: offHex,
     emissive: colorHex,
     emissiveIntensity: 0.0,
-    roughness: 0.65,
+    roughness: 0.14,
     metalness: 0.0,
-    transparent: true,
-    opacity: 0.92,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 0.85,
   });
 }
 
 /**
- * Radial incandescent bloom of a lit panel lamp, lifted from the Night Shift
- * Watch panel: a white-hot core fading through orange into the red spill that
- * makes the lens read as a glowing glass dome instead of a flat dot.
+ * Pure crimson-red radial optical bloom radiating around a lit 3D glass dome.
+ * Rendered with toneMapped: false and depth-tested behind the opaque dome peak
+ * so it casts a pure red glow onto the dark slot without washing the lens orange.
  */
 function createLampHaloTexture(): THREE.CanvasTexture {
   const size = 96;
@@ -104,12 +111,11 @@ function createLampHaloTexture(): THREE.CanvasTexture {
     size / 2,
   );
   const stops: ReadonlyArray<readonly [number, string]> = [
-    [0, '#fffce2'],
-    [0.23, '#ffbe8b'],
-    [0.32, '#ff4229'],
-    [0.37, '#ff351d66'],
-    [0.7, '#fc260d1f'],
-    [1, '#ff320000'],
+    [0, 'rgba(255, 0, 24, 0.62)'],
+    [0.32, 'rgba(215, 0, 20, 0.36)'],
+    [0.62, 'rgba(150, 0, 14, 0.14)'],
+    [0.86, 'rgba(100, 0, 10, 0.03)'],
+    [1, 'rgba(80, 0, 8, 0.0)'],
   ];
   for (const [radius, tint] of stops) gradient.addColorStop(radius, tint);
   ctx.fillStyle = gradient;
@@ -226,24 +232,24 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   const faceGrainTex = trackTex(createMatteGrainBumpTexture(117022, 6));
   const switchGrainTex = trackTex(createMatteGrainBumpTexture(44019, 3));
 
-  // --- Authentic Matte / Textured DEC Materials ---
+  // --- Authentic Satin-Reflective DEC Molded Materials ---
   const puttyBezelMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xd8d4ca, // Light matte putty grey from reference photo
+      color: 0xd8d4ca, // Light putty grey from reference photo
       bumpMap: bezelGrainTex,
-      bumpScale: 0.0008,
-      roughness: 0.88, // Matte textured injection-molded plastic!
-      metalness: 0.0,
-      envMapIntensity: 0.24,
+      bumpScale: 0.00045,
+      roughness: 0.52,
+      metalness: 0.02,
+      envMapIntensity: 0.55,
     }),
   );
 
   const bezelShadowMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x221b1e,
-      roughness: 0.90,
-      metalness: 0.02,
-      envMapIntensity: 0.20,
+      roughness: 0.48,
+      metalness: 0.04,
+      envMapIntensity: 0.45,
     }),
   );
 
@@ -271,49 +277,55 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
     }),
   );
 
-  // Matte phenolic fluted knob material
+  // Satin phenolic fluted knob material
   const blackKnobMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x171618,
       bumpMap: switchGrainTex,
-      bumpScale: 0.0006,
-      roughness: 0.78,
-      metalness: 0.02,
-      envMapIntensity: 0.24,
+      bumpScale: 0.0002,
+      roughness: 0.32,
+      metalness: 0.04,
+      envMapIntensity: 0.75,
     }),
   );
 
-  // Signature DEC Semi-Matte Molded ABS Switch Colors (minimal specular glare!)
+  // Signature DEC Satin-Gloss Molded ABS Switch Colors (catch crisp room reflections!)
   const redPaddleMat = trackMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xc22038, // Authentic DEC crimson-red paddle
       bumpMap: switchGrainTex,
-      bumpScale: 0.0006,
-      roughness: 0.82,
-      metalness: 0.0,
-      envMapIntensity: 0.20,
+      bumpScale: 0.00018,
+      roughness: 0.26,
+      metalness: 0.02,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 0.90,
     }),
   );
 
   const plumPaddleMat = trackMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x7a1e3c, // Deep DEC plum-magenta paddle
       bumpMap: switchGrainTex,
-      bumpScale: 0.0006,
-      roughness: 0.84,
-      metalness: 0.0,
-      envMapIntensity: 0.20,
+      bumpScale: 0.00018,
+      roughness: 0.28,
+      metalness: 0.02,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 0.90,
     }),
   );
 
   const creamSpacerMat = trackMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xe0d9cc, // Single iconic cream-ivory divider spacer key
       bumpMap: switchGrainTex,
-      bumpScale: 0.0006,
-      roughness: 0.85,
-      metalness: 0.0,
-      envMapIntensity: 0.22,
+      bumpScale: 0.00018,
+      roughness: 0.30,
+      metalness: 0.02,
+      clearcoat: 0.40,
+      clearcoatRoughness: 0.24,
+      envMapIntensity: 0.85,
     }),
   );
 
@@ -353,12 +365,11 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   flange.receiveShadow = true;
   bezelGroup.add(flange);
 
+  // Straight trapezoidal side cheek profile: wider at base, narrower at top, no middle kink.
   const cheekShape = new THREE.Shape();
   cheekShape.moveTo(0, -PANEL_OUTER_H / 2);
-  cheekShape.lineTo(PANEL_DEPTH_BASE + 0.006, -PANEL_OUTER_H / 2);
-  cheekShape.lineTo(PANEL_DEPTH_BASE + 0.008, -PANEL_OUTER_H / 2 + 0.032); // Subtle lower lip beside switches
-  cheekShape.lineTo(0.036, -PANEL_OUTER_H / 2 + 0.072);
-  cheekShape.lineTo(0.036, PANEL_OUTER_H / 2);
+  cheekShape.lineTo(PANEL_DEPTH_BASE + 0.004, -PANEL_OUTER_H / 2);
+  cheekShape.lineTo(0.034, PANEL_OUTER_H / 2);
   cheekShape.lineTo(0, PANEL_OUTER_H / 2);
   cheekShape.closePath();
 
@@ -413,31 +424,32 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   digitalBadge.position.set(-PANEL_OUTER_W / 2 + 0.052, PANEL_OUTER_H / 2 - 0.018, 0.0428);
   bezelGroup.add(digitalBadge);
 
-  // Slim lower putty shelf tray beneath sculpted switches
+  // Lowered putty shelf tray beneath sculpted switches (clears full DOWN stroke including momentary 0.38 rad).
+  const botShelfH = 0.022;
   const botShelf = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(PANEL_OUTER_W, 0.034, PANEL_DEPTH_BASE + 0.006)),
+    trackGeo(new THREE.BoxGeometry(PANEL_OUTER_W, botShelfH, PANEL_DEPTH_BASE + 0.006)),
     puttyBezelMat,
   );
-  botShelf.position.set(0, -PANEL_OUTER_H / 2 + 0.017, (PANEL_DEPTH_BASE + 0.006) / 2 + 0.004);
+  botShelf.position.set(0, -PANEL_OUTER_H / 2 + botShelfH / 2, (PANEL_DEPTH_BASE + 0.006) / 2 + 0.004);
   botShelf.castShadow = true;
   botShelf.receiveShadow = true;
   bezelGroup.add(botShelf);
 
-  // Tiny metallic panel captive latch screw at bottom-right lip under START
+  // Tiny metallic panel captive latch screw centered on the lowered bottom-right lip under START
   const latchScrew = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(0.0040, 0.0040, 0.006, 12)),
     chromeMat,
   );
   latchScrew.rotation.x = Math.PI / 2;
-  latchScrew.position.set(PANEL_OUTER_W / 2 - 0.024, -PANEL_OUTER_H / 2 + 0.028, 0.049);
+  latchScrew.position.set(PANEL_OUTER_W / 2 - 0.024, -PANEL_OUTER_H / 2 + botShelfH / 2, 0.049);
   bezelGroup.add(latchScrew);
 
-  // Recessed dark slot throat directly behind the sculpted switch row
+  // Recessed dark slot throat tucked strictly behind the faceplate plane and between the side cheeks
   const switchThroat = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(PANEL_FACE_W + 0.006, 0.028, 0.024)),
+    trackGeo(new THREE.BoxGeometry(PANEL_OUTER_W - 0.038, 0.038, 0.014)),
     bezelShadowMat,
   );
-  switchThroat.position.set(0, -PANEL_OUTER_H / 2 + 0.044, 0.022);
+  switchThroat.position.set(0, -PANEL_OUTER_H / 2 + 0.040, 0.017);
   bezelGroup.add(switchThroat);
 
   // Rear chassis screws
@@ -471,13 +483,15 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
 
   const faceTex = trackTex(createPDP11FaceplateTexture(maxAniso));
   const faceMat = trackMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       map: faceTex,
       bumpMap: faceGrainTex,
-      bumpScale: 0.00055, // Tactile matte pebble finish!
-      roughness: 0.86, // Completely matte, authentic to real DEC panels
-      metalness: 0.01,
-      envMapIntensity: 0.22,
+      bumpScale: 0.00022,
+      roughness: 0.28,
+      metalness: 0.04,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.20,
+      envMapIntensity: 0.95,
     }),
   );
 
@@ -511,47 +525,61 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   faceSheet.receiveShadow = true;
   faceGroup.add(faceSheet);
 
-  // Subtle, historically restrained incandescent glow hugging only the smoked lens window
-  // (Real PDP-11/70 #7382 bulbs behind dark ruby lenses never flood the surrounding room or bezel!)
-  const panelGlowLight = new THREE.PointLight(0xff2c22, 0.03, 0.22, 2);
+  // Subtle, historically restrained ruby-red glow hugging only the smoked lens window
+  const panelGlowLight = new THREE.PointLight(0xff0020, 0.03, 0.22, 2);
   panelGlowLight.position.set(-0.04, 0.018, 0.042);
   root.add(panelGlowLight);
 
-  // --- 3. Recessed Incandescent Lamps behind Smoked Windows ---
-  // One 3.9 mm garnet lens for every lamp (measured on the Night Shift scan) plus a
-  // soft bloom plane in front of it, so a lit lamp reads as a glowing glass dome.
-  const roundLampGeo = trackGeo(new THREE.CircleGeometry(0.0039, 24));
+  // --- 3. Recessed Volumetric Red Glass Dome Lamps behind Smoked Windows ---
+  // 3.9 mm hemispherical ruby lenses with dark molded bezel rings and un-tonemapped red halos.
+  const roundLampGeo = trackGeo(
+    new THREE.SphereGeometry(0.0039, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+  );
+  roundLampGeo.rotateX(Math.PI / 2);
   const statusLampGeo = roundLampGeo;
-  const matrixDotGeo = trackGeo(new THREE.BoxGeometry(0.0032, 0.0068, 0.001));
+  const lampBezelGeo = trackGeo(new THREE.TorusGeometry(0.0040, 0.00055, 8, 20));
+  const lampBezelMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x160b0e,
+      roughness: 0.42,
+      metalness: 0.12,
+      envMapIntensity: 0.45,
+    }),
+  );
+  const matrixDotGeo = trackGeo(new THREE.BoxGeometry(0.0034, 0.0070, 0.0022));
 
-  const lampHaloGeo = trackGeo(new THREE.PlaneGeometry(0.015, 0.015));
+  const lampHaloGeo = trackGeo(new THREE.PlaneGeometry(0.0145, 0.0145));
   const lampHaloTex = trackTex(createLampHaloTexture());
   const lampHaloMat = trackMat(
     new THREE.MeshBasicMaterial({
       map: lampHaloTex,
       transparent: true,
+      toneMapped: false,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     }),
   );
   const lampHalos = new Map<THREE.MeshStandardMaterial, THREE.Mesh>();
+  const lampBezelPositions: Array<[number, number]> = [];
   const addLampHalo = (mat: THREE.MeshStandardMaterial, lx: number, ly: number) => {
     const halo = new THREE.Mesh(lampHaloGeo, lampHaloMat);
     halo.name = 'LED_Halo';
-    halo.position.set(lx, ly, 0.0056);
+    halo.position.set(lx, ly, 0.0051);
     halo.visible = false;
     faceGroup.add(halo);
     lampHalos.set(mat, halo);
+    lampBezelPositions.push([lx, ly]);
   };
 
   // ADDRESS 22-bit lamps (sitting cleanly inside dark slots below colored triad bars)
   const addrLeds: THREE.MeshStandardMaterial[] = [];
   for (let bit = 0; bit < 22; bit++) {
     const [lx, ly] = uvToFaceXY(getSrBitU(bit), FACE_LED_V.addrRow + 0.014);
-    const mat = trackMat(makeIncandescentLampMat(0xff2c34, LAMP_OFF_HEX));
+    const mat = trackMat(makeIncandescentLampMat(LAMP_RED_EMISSIVE_HEX, LAMP_OFF_HEX));
     addrLeds[bit] = mat;
     const lamp = new THREE.Mesh(roundLampGeo, mat);
     lamp.name = `LED_ADDR_${bit}`;
-    lamp.position.set(lx, ly, 0.0052);
+    lamp.position.set(lx, ly, 0.0044);
     faceGroup.add(lamp);
     addLampHalo(mat, lx, ly);
   }
@@ -560,38 +588,49 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   const dataLeds: THREE.MeshStandardMaterial[] = [];
   for (let bit = 0; bit < 16; bit++) {
     const [lx, ly] = uvToFaceXY(getDataBitU(bit), FACE_LED_V.dataRow + 0.014);
-    const mat = trackMat(makeIncandescentLampMat(0xff2c34, LAMP_OFF_HEX));
+    const mat = trackMat(makeIncandescentLampMat(LAMP_RED_EMISSIVE_HEX, LAMP_OFF_HEX));
     dataLeds[bit] = mat;
     const lamp = new THREE.Mesh(roundLampGeo, mat);
     lamp.name = `LED_DATA_${bit}`;
-    lamp.position.set(lx, ly, 0.0052);
+    lamp.position.set(lx, ly, 0.0044);
     faceGroup.add(lamp);
     addLampHalo(mat, lx, ly);
   }
 
-  // Top Status Strip + PARITY HIGH/LOW lamps
+  // Top Status Strip + PARITY HIGH/LOW lamps (all authentic ruby red)
   const statusLeds = new Map<string, THREE.MeshStandardMaterial>();
   STATUS_LED_SPECS.forEach((spec) => {
     const isParity = spec.id === 'parHigh' || spec.id === 'parLow';
     const isAddrNum = spec.id === 'addr16' || spec.id === 'addr18' || spec.id === 'addr22';
     const vOffset = isParity ? 0.022 : isAddrNum ? 0.022 : 0.024;
     const [lx, ly] = uvToFaceXY(spec.u, spec.v + vOffset);
-    const mat = trackMat(
-      makeIncandescentLampMat(spec.amber ? 0xff7020 : 0xff2c34, spec.amber ? 0x3a2a1c : LAMP_OFF_HEX),
-    );
+    const mat = trackMat(makeIncandescentLampMat(LAMP_RED_EMISSIVE_HEX, LAMP_OFF_HEX));
     statusLeds.set(spec.id, mat);
     const lamp = new THREE.Mesh(statusLampGeo, mat);
     lamp.name = `LED_STATUS_${spec.id}`;
-    lamp.position.set(lx, ly, 0.0052);
+    lamp.position.set(lx, ly, 0.0044);
     faceGroup.add(lamp);
     addLampHalo(mat, lx, ly);
   });
+
+  // Single instanced mesh for the molded dark collar rings seating every glass dome
+  const lampBezels = new THREE.InstancedMesh(lampBezelGeo, lampBezelMat, lampBezelPositions.length);
+  lampBezels.name = 'LED_Bezels';
+  lampBezelPositions.forEach(([lx, ly], i) => {
+    dummy.position.set(lx, ly, 0.0045);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    lampBezels.setMatrixAt(i, dummy.matrix);
+  });
+  lampBezels.instanceMatrix.needsUpdate = true;
+  lampBezels.computeBoundingSphere();
+  faceGroup.add(lampBezels);
 
   // Backlit indicator ticks next to active ADDR SELECT & DATA SELECT matrix words
   const addrMatrixLeds = new Map<string, THREE.MeshStandardMaterial>();
   ADDR_MATRIX_SPECS.forEach((spec) => {
     const [lx, ly] = uvToFaceXY(spec.u - 0.028, spec.v);
-    const mat = trackMat(makeIncandescentLampMat(0xff3844, 0x241418));
+    const mat = trackMat(makeIncandescentLampMat(LAMP_RED_EMISSIVE_HEX, 0x240c10));
     addrMatrixLeds.set(spec.key, mat);
     const tick = new THREE.Mesh(matrixDotGeo, mat);
     tick.position.set(lx, ly, 0.0052);
@@ -601,7 +640,7 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   const dataMatrixLeds = new Map<string, THREE.MeshStandardMaterial>();
   DATA_MATRIX_SPECS.forEach((spec) => {
     const [lx, ly] = uvToFaceXY(spec.u - 0.029, spec.v);
-    const mat = trackMat(makeIncandescentLampMat(0xff3844, 0x241418));
+    const mat = trackMat(makeIncandescentLampMat(LAMP_RED_EMISSIVE_HEX, 0x240c10));
     dataMatrixLeds.set(spec.key, mat);
     const tick = new THREE.Mesh(matrixDotGeo, mat);
     tick.position.set(lx, ly, 0.0052);
@@ -918,29 +957,28 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
     for (let bit = 0; bit < 22; bit++) {
       const on = powered && ((dispAddr >>> bit) & 1) === 1;
       if (on) litCount += 1;
-      setLamp(addrLeds[bit], on, 1.35, 0xf03a32, LAMP_OFF_HEX);
+      setLamp(addrLeds[bit], on, 0.72, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     }
 
     for (let bit = 0; bit < 16; bit++) {
       const on = powered && ((dispData >>> bit) & 1) === 1;
       if (on) litCount += 1;
-      setLamp(dataLeds[bit], on, 1.35, 0xf03d34, LAMP_OFF_HEX);
+      setLamp(dataLeds[bit], on, 0.72, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     }
 
     statusLeds.forEach((mat, id) => {
       const on = Boolean(stLeds[id as keyof typeof stLeds]);
       if (on) litCount += 1;
-      const isAmber = id === 'parErr' || id === 'adrsErr' || id === 'parHigh' || id === 'parLow';
-      setLamp(mat, on, 1.25, isAmber ? 0xe88628 : 0xf03d34, isAmber ? 0x3a2a1c : LAMP_OFF_HEX);
+      setLamp(mat, on, 0.70, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     });
 
     // Sync matrix indicators beside the two black pointer knobs
     addrMatrixLeds.forEach((mat, key) => {
-      setLamp(mat, powered && state.addrSelect === key, 1.05, 0xe8423a, 0x201518);
+      setLamp(mat, powered && state.addrSelect === key, 0.72, LAMP_RED_LIT_HEX, 0x240c10);
     });
 
     dataMatrixLeds.forEach((mat, key) => {
-      setLamp(mat, powered && state.dataSelect === key, 1.05, 0xe8423a, 0x201518);
+      setLamp(mat, powered && state.dataSelect === key, 0.72, LAMP_RED_LIT_HEX, 0x240c10);
     });
 
     panelGlowLight.intensity = powered ? Math.min(0.055, litCount * 0.0028) : 0;

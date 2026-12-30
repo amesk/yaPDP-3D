@@ -261,7 +261,7 @@ export function createPDP11FaceplateTexture(maxAniso: number): THREE.CanvasTextu
   ctx.font = '400 82px "DM Sans", sans-serif';
   ctx.fillText('11/70', 0.114 * W, 0.148 * H);
 
-  // --- 2. Top Status Lamp Strip (exact boxes: PAR/ADRS ERR | RUN/PAUSE/MASTER | USER/SUPER/KERNEL | DATA | ADDRESSING 16 18 22) ---
+  // --- 2. Top Status Lamp Strip (exact boxes: PAR/ADRS ERR | RUN/PAUSE/MASTER | USER/SUPER/KERNEL | DATA / ADDRESSING 16 18 22) ---
   const statusWindowY = 0.155 * H;
   const statusWindowH = 0.130 * H;
 
@@ -276,9 +276,8 @@ export function createPDP11FaceplateTexture(maxAniso: number): THREE.CanvasTextu
   drawStatusBox(0.334, 0.398);
   drawStatusBox(0.400, 0.500);
   drawStatusBox(0.502, 0.600);
-  drawStatusBox(0.602, 0.634);
-  // The last box closes on the register border, never past the bit 0 column.
-  drawStatusBox(0.636, FACE_REGISTER_RIGHT_U);
+  // DATA shares the rightmost window with ADDRESSING 16/18/22, closing on the bit 0 border.
+  drawStatusBox(0.602, FACE_REGISTER_RIGHT_U);
 
   // Header label "ADDRESSING" above 16 · 18 · 22
   ctx.textAlign = 'center';

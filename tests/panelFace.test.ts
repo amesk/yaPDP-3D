@@ -125,7 +125,7 @@ test('faceplate has no dark field right of the register bands', () => {
   }
 });
 
-test('top status strip closes on the register border', () => {
+test('top status strip closes on the register border and groups DATA with ADDRESSING', () => {
   rects.length = 0;
   createPDP11FaceplateTexture(1);
 
@@ -134,7 +134,31 @@ test('top status strip closes on the register border', () => {
   const statusWindows = rects.filter(
     (rect) => Math.abs(rect.y - statusTop) < 1e-6 && Math.abs(rect.h - statusH) < 1e-6,
   );
-  assert.ok(statusWindows.length >= 5, 'the status strip is drawn as separate windows');
+  assert.equal(statusWindows.length, 4, 'the status strip is drawn as 4 separate windows');
+
+  const findWindow = (id: string) => {
+    const spec = STATUS_LED_SPECS.find((s) => s.id === id);
+    assert.ok(spec, `missing status LED spec for ${id}`);
+    const x = spec.u * TEXTURE_W;
+    const win = statusWindows.find((rect) => x >= rect.x && x <= rect.x + rect.w);
+    assert.ok(win, `${id} must sit inside a status window`);
+    return { spec, win };
+  };
+
+  const modeGroup = ['user', 'sup', 'kernel'].map(findWindow);
+  for (const entry of modeGroup) {
+    assert.equal(entry.win, modeGroup[0].win, 'USER, SUPER, and KERNEL must share one window');
+  }
+
+  const addrGroup = ['dataMode', 'addr16', 'addr18', 'addr22'].map(findWindow);
+  for (const entry of addrGroup) {
+    assert.equal(entry.win, addrGroup[0].win, 'DATA, 16, 18, and 22 must share one window');
+  }
+  assert.notEqual(addrGroup[0].win, modeGroup[0].win, 'DATA must not be in the USER/SUPER/KERNEL window');
+  assert.ok(
+    addrGroup[0].spec.u < addrGroup[1].spec.u,
+    'DATA must be placed to the left of ADDRESSING 16/18/22',
+  );
 
   const rightMost = Math.max(...statusWindows.map((rect) => rect.x + rect.w));
   assert.ok(
