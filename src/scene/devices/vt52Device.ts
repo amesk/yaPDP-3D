@@ -1,0 +1,206 @@
+import * as THREE from 'three';
+import { VT52Assembly, buildVT52Terminal } from '../../vt52/vt52Geometry';
+import {
+  PhosphorType,
+  createCrtCanvas,
+  renderCrtScreen,
+} from '../../vt100/screenRenderer';
+import { TerminalState } from '../../vt100/terminalBuffer';
+import { DESK_HEIGHT } from '../roomLayout';
+import { createDesk } from '../deskGeometry';
+
+export interface VT52DeviceState {
+  terminal: TerminalState;
+  phosphor: PhosphorType;
+  showGridGuide: boolean;
+  showKeypad: boolean;
+}
+
+export interface VT52DeviceParams {
+  maxAniso: number;
+  initialState: VT52DeviceState;
+  /**
+   * Software WebGL fallback: keycap press travel snaps to its target
+   * instead of easing, matching the standalone VT52Viewport behaviour.
+   */
+  isSoftwareGl?: boolean;
+  /**
+   * Optional instance label. Every VT52 terminal keeps its own canvas, textures,
+   * geometry and timers, so up to several terminals (yaPDP console + user
+   * terminals) can live in one scene; this label only disambiguates the root
+   * group name and is never applied to GLB key node names (Key_<id>).
+   */
+  instanceId?: string;
+}
+
+export interface VT52Device {
+  id: 'vt52';
+  instanceId: string;
+  /** Room placement group: task desk + terminal body. */
+  root: THREE.Group;
+  /**
+   * Terminal-only group in device-local coordinates. Used by the GLB export
+   * so the desk and room placement are not baked into the model.
+   */
+  modelRoot: THREE.Group;
+  hitMeshes: THREE.Object3D[];
+  syncScreen: (
+    terminal: TerminalState,
+    phosphor: PhosphorType,
+    gridGuide: boolean,
+  ) => void;
+  syncKeypadVisible: (visible: boolean) => void;
+  setKeyPressed: (id: string, pressed: boolean) => void;
+  pulseKey: (id: string) => void;
+  step: (dt: number, instant?: boolean) => void;
+  redrawForExport: () => void;
+  dispose: () => void;
+}
+
+const CURSOR_BLINK_PERIOD = 0.56; // Authentic ~1.8 Hz cursor blink
+const KEY_PULSE_MS = 120;
+
+/**
+ * Builds a DEC VT52 (DECscope) terminal with its task desk as a scene-agnostic
+ * device module. No renderer, camera, room lighting or animation loop lives here:
+ * the host viewport owns the frame loop and calls step(dt).
+ *
+ * The factory keeps no module-level mutable state, so several terminals can be
+ * instantiated at once; each instance owns its canvas, textures and timers.
+ */
+export function createVT52Device(params: VT52DeviceParams): VT52Device {
+  const isSoftwareGl = params.isSoftwareGl ?? false;
+  const initial = params.initialState;
+  const instanceId = params.instanceId ?? 'vt52';
+
+  const root = new THREE.Group();
+  root.name = `VT52_Device_${instanceId}`;
+
+  // Night Shift task desk the terminal rests on: walnut HPL top on a steel frame
+  const desk = createDesk({ maxAniso: params.maxAniso, namePrefix: 'VT52' });
+  root.add(desk.root);
+
+  let currentTerminal = initial.terminal;
+  let currentPhosphor = initial.phosphor;
+  let currentGridGuide = initial.showGridGuide;
+  let cursorVisible = true;
+  let blinkElapsed = 0;
+
+  // Live 80x24 CRT CanvasTexture
+  const crtCanvas = createCrtCanvas();
+  renderCrtScreen(
+    crtCanvas,
+    currentTerminal,
+    currentPhosphor,
+    cursorVisible,
+    currentGridGuide,
+  );
+
+  const assembly: VT52Assembly = buildVT52Terminal(crtCanvas, params.maxAniso);
+  assembly.setKeypadVisible(initial.showKeypad);
+  // Terminal rests on the tabletop, which is lifted to desk height above the floor.
+  assembly.root.position.y = DESK_HEIGHT;
+  root.add(assembly.root);
+
+  let keysAnimating = false;
+  const pulseTimers = new Set<number>();
+
+  const scheduleTimer = (fn: () => void, delay: number) => {
+    let timer = 0;
+    timer = window.setTimeout(() => {
+      pulseTimers.delete(timer);
+      fn();
+    }, delay);
+    pulseTimers.add(timer);
+  };
+
+  const redrawScreen = (showCursor: boolean) => {
+    renderCrtScreen(
+      crtCanvas,
+      currentTerminal,
+      currentPhosphor,
+      showCursor,
+      currentGridGuide,
+    );
+    const map = assembly.screenMaterial.map;
+    if (map) map.needsUpdate = true;
+  };
+
+  const setKeyTarget = (id: string, pressed: boolean) => {
+    const kh = assembly.keys.get(id);
+    if (!kh) return;
+    kh.targetPress = pressed ? 1 : 0;
+    keysAnimating = true;
+  };
+
+  const syncScreen: VT52Device['syncScreen'] = (terminal, phosphor, gridGuide) => {
+    currentTerminal = terminal;
+    currentPhosphor = phosphor;
+    currentGridGuide = gridGuide;
+    // Any screen change restarts the blink cycle with a visible cursor.
+    cursorVisible = true;
+    blinkElapsed = 0;
+    redrawScreen(true);
+  };
+
+  const step: VT52Device['step'] = (dt, instant = false) => {
+    // Authentic ~1.8 Hz cursor blink driven by the host tick (no private rAF)
+    blinkElapsed += dt;
+    if (blinkElapsed >= CURSOR_BLINK_PERIOD) {
+      blinkElapsed -= CURSOR_BLINK_PERIOD;
+      cursorVisible = !cursorVisible;
+      redrawScreen(cursorVisible);
+    }
+
+    // Smooth keycap press travel
+    if (keysAnimating) {
+      let activeCount = 0;
+      assembly.keys.forEach((kh) => {
+        const diff = Math.abs(kh.currentPress - kh.targetPress);
+        if (diff > 0.005) {
+          if (instant || isSoftwareGl) {
+            kh.currentPress = kh.targetPress;
+          } else {
+            const speed = kh.targetPress > kh.currentPress ? 38 : 22;
+            kh.currentPress = THREE.MathUtils.damp(kh.currentPress, kh.targetPress, speed, dt);
+            activeCount += 1;
+          }
+          kh.group.position.y = kh.restLocalY - kh.currentPress * kh.travel;
+        } else if (kh.currentPress !== kh.targetPress) {
+          kh.currentPress = kh.targetPress;
+          kh.group.position.y = kh.restLocalY - kh.currentPress * kh.travel;
+        }
+      });
+      if (activeCount === 0) keysAnimating = false;
+    }
+  };
+
+  return {
+    id: 'vt52',
+    instanceId,
+    root,
+    modelRoot: assembly.root,
+    hitMeshes: assembly.keyHitMeshes,
+    syncScreen,
+    syncKeypadVisible: (visible) => {
+      assembly.setKeypadVisible(visible);
+    },
+    setKeyPressed: setKeyTarget,
+    pulseKey: (id) => {
+      setKeyTarget(id, true);
+      scheduleTimer(() => setKeyTarget(id, false), KEY_PULSE_MS);
+    },
+    step,
+    redrawForExport: () => {
+      cursorVisible = true;
+      blinkElapsed = 0;
+      redrawScreen(true);
+    },
+    dispose: () => {
+      pulseTimers.forEach((t) => window.clearTimeout(t));
+      pulseTimers.clear();
+      assembly.dispose();
+      desk.dispose();
+    },
+  };
+}

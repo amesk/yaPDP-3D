@@ -1,0 +1,935 @@
+import * as THREE from 'three';
+import { ControlSwitchId } from './pdp11Machine';
+
+/**
+ * Shared normalized layout coordinates for the authentic PDP-11/70 (KB11-C / KY11-LB) faceplate
+ * matching the close-up reference photo (0..1 across width & height, v=0 at top, v=1 at bottom).
+ */
+export const PANEL_FACE_W = 0.448;
+export const PANEL_FACE_H = 0.172;
+
+/** Iconic white spacer paddle dividing Switch Register [21..0] from the 7 control switches */
+export const SPACER_SWITCH_U = 0.720;
+
+/**
+ * Exact horizontal U coordinates for the 22 Switch Register paddles (bit 21 left .. bit 0 right)
+ * Packed tightly edge-to-edge like real DEC sculpted keys!
+ */
+export function getSrBitU(bit: number): number {
+  const idx = 21 - bit; // 0 = bit 21 (leftmost), 21 = bit 0
+  return 0.045 + idx * 0.0306;
+}
+
+export function getDataBitU(bit: number): number {
+  return getSrBitU(bit);
+}
+
+/**
+ * Exact authentic DEC PDP-11/70 color grouping from the reference photo:
+ * [21] = red | [20,19,18] = plum | [17,16,15] = red | [14,13,12] = plum |
+ * [11,10,9] = red | [8,7,6] = plum | [5,4,3] = red | [2,1,0] = plum
+ */
+export function getSrBitColor(bit: number): 'red' | 'plum' {
+  if (bit === 21) return 'red';
+  const group = Math.floor(bit / 3); // 0..6
+  return group % 2 === 1 ? 'red' : 'plum';
+}
+
+/** Right-side 7 control switch specs, ordered left to right after the white divider spacer */
+export const CONTROL_SWITCH_SPECS: Array<{
+  id: ControlSwitchId;
+  label: string;
+  subLabel?: string;
+  color: 'red' | 'plum';
+  u: number;
+  legendColor: 'red' | 'plum' | 'split';
+}> = [
+  { id: 'LOAD_ADRS', label: 'LOAD', subLabel: 'ADRS', color: 'red', u: 0.753, legendColor: 'red' },
+  { id: 'EXAM', label: 'EXAM', color: 'red', u: 0.784, legendColor: 'plum' },
+  { id: 'DEP', label: 'DEP', color: 'plum', u: 0.815, legendColor: 'plum' },
+  { id: 'CONT', label: 'CONT', color: 'red', u: 0.846, legendColor: 'plum' },
+  { id: 'ENABLE_HALT', label: 'ENABLE', subLabel: 'HALT', color: 'plum', u: 0.877, legendColor: 'split' },
+  { id: 'S_INST', label: 'S INST', subLabel: 'S BUS\nCYCLE', color: 'red', u: 0.908, legendColor: 'plum' },
+  { id: 'START', label: 'START', color: 'red', u: 0.939, legendColor: 'red' },
+];
+
+export const FACE_LED_V = {
+  topStatusRow: 0.228,
+  addrRow: 0.365,
+  dataRow: 0.625,
+  parityRow: 0.625,
+};
+
+export const FACE_KNOB_UV = {
+  keylock: { u: 0.064, v: 0.605 },
+  addrSelect: { u: 0.922, v: 0.355 },
+  dataSelect: { u: 0.922, v: 0.665 },
+};
+
+/** Half width of one register LED slot in faceplate U units (13.3 mm wide slot). */
+export const SLOT_HALF_W_U = 0.0148;
+
+/** Lamp lens radius in faceplate U units: the 3.9 mm lens of the Night Shift scan. */
+export const LAMP_RADIUS_U = 0.0039 / PANEL_FACE_W;
+
+/**
+ * Right border of the switch register: the right edge of the least significant
+ * (bit 0) LED slot. The Night Shift scan ends the register bands and the top
+ * status strip on this line — nothing is printed to the right of it.
+ */
+export const FACE_REGISTER_RIGHT_U = getSrBitU(0) + SLOT_HALF_W_U;
+
+/**
+ * Top status lamps above the addressing field. The "16 / 18 / 22" triple is
+ * pushed against the register border so its last lens ends exactly on the right
+ * edge of the least significant address LED.
+ */
+const ADDRESSING_LED_U = FACE_REGISTER_RIGHT_U - LAMP_RADIUS_U;
+const ADDRESSING_LED_PITCH_U = 0.023;
+
+export interface StatusLedSpec {
+  id: string;
+  label: string;
+  u: number;
+  v: number;
+  subLabel?: string;
+  /** Optional window group background */
+  amber?: boolean;
+}
+
+/** Authentic PDP-11/70 top status lamp strip + PARITY HIGH/LOW block */
+export const STATUS_LED_SPECS: StatusLedSpec[] = [
+  // Top strip above ADDRESS band (left-to-right exact order from reference!)
+  { id: 'parErr', label: 'PAR', subLabel: 'ERR', u: 0.350, v: FACE_LED_V.topStatusRow, amber: true },
+  { id: 'adrsErr', label: 'ADRS', subLabel: 'ERR', u: 0.381, v: FACE_LED_V.topStatusRow, amber: true },
+  { id: 'run', label: 'RUN', u: 0.417, v: FACE_LED_V.topStatusRow },
+  { id: 'pause', label: 'PAUSE', u: 0.449, v: FACE_LED_V.topStatusRow },
+  { id: 'master', label: 'MASTER', u: 0.483, v: FACE_LED_V.topStatusRow },
+  { id: 'user', label: 'USER', u: 0.517, v: FACE_LED_V.topStatusRow },
+  { id: 'sup', label: 'SUPER', u: 0.549, v: FACE_LED_V.topStatusRow },
+  { id: 'kernel', label: 'KERNEL', u: 0.583, v: FACE_LED_V.topStatusRow },
+  { id: 'dataMode', label: 'DATA', u: 0.618, v: FACE_LED_V.topStatusRow },
+  { id: 'addr16', label: '16', u: ADDRESSING_LED_U - 2 * ADDRESSING_LED_PITCH_U, v: FACE_LED_V.topStatusRow },
+  { id: 'addr18', label: '18', u: ADDRESSING_LED_U - ADDRESSING_LED_PITCH_U, v: FACE_LED_V.topStatusRow },
+  { id: 'addr22', label: '22', u: ADDRESSING_LED_U, v: FACE_LED_V.topStatusRow },
+  // PARITY HIGH / LOW block beside keylock
+  { id: 'parHigh', label: 'HIGH', u: 0.132, v: FACE_LED_V.parityRow, amber: true },
+  { id: 'parLow', label: 'LOW', u: 0.163, v: FACE_LED_V.parityRow, amber: true },
+];
+
+/** Right-side illuminated selector matrix indicators aligned next to the two black fluted knobs */
+export const ADDR_MATRIX_SPECS = [
+  { key: 'USER_D', label: 'USER D', u: 0.785, v: 0.252 },
+  { key: 'USER_I', label: 'USER I', u: 0.855, v: 0.252 },
+  { key: 'SUP_D', label: 'SUPER D', u: 0.785, v: 0.312 },
+  { key: 'SUP_I', label: 'SUPER I', u: 0.855, v: 0.312 },
+  { key: 'KER_D', label: 'KERNEL D', u: 0.785, v: 0.372 },
+  { key: 'KER_I', label: 'KERNEL I', u: 0.855, v: 0.372 },
+  { key: 'CONS_PHY', label: 'CONS PHY', u: 0.785, v: 0.432 },
+  { key: 'PROG_PHY', label: 'PROG PHY', u: 0.855, v: 0.432 },
+];
+
+export const DATA_MATRIX_SPECS = [
+  { key: 'DATA_PATHS', label: 'DATA\nPATHS', u: 0.785, v: 0.618 },
+  { key: 'MU_ADRS', label: 'μ ADRS\nFPP/CPU', u: 0.855, v: 0.618 },
+  { key: 'BUS_REG', label: 'BUS REG', u: 0.785, v: 0.706 },
+  { key: 'DISPLAY_REG', label: 'DISPLAY\nREGISTER', u: 0.855, v: 0.706 },
+];
+
+export function uvToFaceXY(u: number, v: number): [number, number] {
+  return [(u - 0.5) * PANEL_FACE_W, (0.5 - v) * PANEL_FACE_H];
+}
+
+/** Fine tactile matte pebble grain texture for molded DEC bezels, faceplates & switches */
+export function createMatteGrainBumpTexture(seedInit = 117033, repeat = 4): THREE.CanvasTexture {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+
+  let seed = seedInit;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let i = 0; i < 16000; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const v = Math.floor(96 + rand() * 68);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 1.5, 1.5);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  return tex;
+}
+
+/** Embossed recessed cream/putty `digital` logo badge for the upper-left outer bezel */
+export function createBezelDigitalBadgeTexture(maxAniso: number): THREE.CanvasTexture {
+  const W = 512;
+  const H = 128;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#d4d0c6';
+  ctx.fillRect(0, 0, W, H);
+
+  const letters = 'digital';
+  const boxW = 62;
+  const gap = 8;
+  const startX = (W - (letters.length * boxW + (letters.length - 1) * gap)) / 2;
+  for (let i = 0; i < letters.length; i++) {
+    const bx = startX + i * (boxW + gap);
+    ctx.strokeStyle = '#9a968d';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(bx, 18, boxW, 92);
+    ctx.fillStyle = '#8b877e';
+    ctx.font = '600 64px "DM Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(letters[i], bx + boxW / 2, 66);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+function drawRoundedTopRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  ctx.beginPath();
+  ctx.moveTo(x, y + h);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath();
+}
+
+export function createPDP11FaceplateTexture(maxAniso: number): THREE.CanvasTexture {
+  const W = 2048;
+  const H = 786;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+
+  // Matte deep warm charcoal-plum background matching the real PDP-11/70 reference photo
+  ctx.fillStyle = '#251c20';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle matte frosted micro-grain directly on faceplate albedo
+  let seed = 117070;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 24000; i++) {
+    const x = rand() * W;
+    const y = rand() * H;
+    const bright = rand() > 0.5;
+    ctx.fillStyle = bright ? 'rgba(255,244,246,0.018)' : 'rgba(0,0,0,0.04)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const BRIGHT_RED = '#d12645';
+  const DEEP_PLUM = '#7f2141';
+  const DARK_WINDOW = '#120d10';
+  const CREAM_INK = '#f2ede6';
+
+  // --- 1. Top-Left `pdp11/70` Signature Wordmark (inside dark faceplate!) ---
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = CREAM_INK;
+  ctx.font = '700 84px "DM Sans", sans-serif';
+  ctx.fillText('pdp', 0.042 * W, 0.148 * H);
+  ctx.font = '400 82px "DM Sans", sans-serif';
+  ctx.fillText('11/70', 0.114 * W, 0.148 * H);
+
+  // --- 2. Top Status Lamp Strip (exact boxes: PAR/ADRS ERR | RUN/PAUSE/MASTER | USER/SUPER/KERNEL | DATA | ADDRESSING 16 18 22) ---
+  const statusWindowY = 0.155 * H;
+  const statusWindowH = 0.130 * H;
+
+  const drawStatusBox = (x0U: number, x1U: number) => {
+    ctx.fillStyle = DARK_WINDOW;
+    ctx.fillRect(x0U * W, statusWindowY, (x1U - x0U) * W, statusWindowH);
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x0U * W, statusWindowY, (x1U - x0U) * W, statusWindowH);
+  };
+
+  drawStatusBox(0.334, 0.398);
+  drawStatusBox(0.400, 0.500);
+  drawStatusBox(0.502, 0.600);
+  drawStatusBox(0.602, 0.634);
+  // The last box closes on the register border, never past the bit 0 column.
+  drawStatusBox(0.636, FACE_REGISTER_RIGHT_U);
+
+  // Header label "ADDRESSING" above 16 · 18 · 22
+  ctx.textAlign = 'center';
+  ctx.fillStyle = CREAM_INK;
+  ctx.font = '700 13px "DM Sans", sans-serif';
+  ctx.fillText('ADDRESSING', ((0.636 + FACE_REGISTER_RIGHT_U) / 2) * W, statusWindowY + 14);
+
+  STATUS_LED_SPECS.forEach((spec) => {
+    if (spec.id === 'parHigh' || spec.id === 'parLow') return;
+    const x = spec.u * W;
+    const yLabel = spec.id === 'addr16' || spec.id === 'addr18' || spec.id === 'addr22'
+      ? statusWindowY + 30
+      : statusWindowY + 18;
+    ctx.fillStyle = CREAM_INK;
+    ctx.font = '700 13px "DM Sans", sans-serif';
+    ctx.fillText(spec.label, x, yLabel);
+    if (spec.subLabel) {
+      ctx.fillText(spec.subLabel, x, yLabel + 14);
+    }
+  });
+
+  // --- 3. Address & Data Register Bands (colored triad header bars + dark smoked slots) ---
+  // Both bands stop on the bit 0 column: the scan has no extra field, title bar or
+  // blank cavity to the right of the least significant LED.
+  const drawRegisterBand = (hiBit: number, loBit: number, rowCenterV: number) => {
+    const barY = (rowCenterV - 0.088) * H;
+    const barH = 0.044 * H;
+    const slotY = barY + barH;
+    const slotH = 0.134 * H;
+    const slotHalfW = SLOT_HALF_W_U * W;
+
+    // Octal grouping bars
+    const groups: Array<[number, number, 'red' | 'plum']> =
+      hiBit === 21
+        ? [
+            [21, 21, 'red'],
+            [20, 18, 'plum'],
+            [17, 15, 'red'],
+            [14, 12, 'plum'],
+            [11, 9, 'red'],
+            [8, 6, 'plum'],
+            [5, 3, 'red'],
+            [2, 0, 'plum'],
+          ]
+        : [
+            [15, 15, 'red'],
+            [14, 12, 'plum'],
+            [11, 9, 'red'],
+            [8, 6, 'plum'],
+            [5, 3, 'red'],
+            [2, 0, 'plum'],
+          ];
+
+    groups.forEach(([hi, lo, col]) => {
+      const gx0 = getSrBitU(hi) * W - slotHalfW;
+      const gx1 = getSrBitU(lo) * W + slotHalfW;
+      ctx.fillStyle = col === 'red' ? BRIGHT_RED : DEEP_PLUM;
+      ctx.fillRect(gx0, barY, gx1 - gx0 - 2, barH);
+    });
+
+    // Individual vertical smoked dark indicator slots under each header bit
+    for (let bit = hiBit; bit >= loBit; bit--) {
+      const bx = getSrBitU(bit) * W - slotHalfW;
+      ctx.fillStyle = DARK_WINDOW;
+      ctx.fillRect(bx + 1, slotY, slotHalfW * 2 - 2, slotH);
+    }
+  };
+
+  drawRegisterBand(21, 0, FACE_LED_V.addrRow);
+  drawRegisterBand(15, 0, FACE_LED_V.dataRow);
+
+  // --- 4. Keylock Ring Markings (POWER / LOCK / OFF) ---
+  const kx = FACE_KNOB_UV.keylock.u * W;
+  const ky = FACE_KNOB_UV.keylock.v * H;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = CREAM_INK;
+  ctx.font = '700 13px "DM Sans", sans-serif';
+  ctx.fillText('POWER', kx - 26, ky - 56);
+  ctx.fillText('LOCK', kx + 28, ky - 56);
+  ctx.fillText('OFF', kx, ky + 56);
+
+  // --- 5. PARITY HIGH / LOW Block ---
+  const px0 = 0.114 * W;
+  const py0 = 0.518 * H;
+  ctx.fillStyle = CREAM_INK;
+  ctx.font = '700 15px "DM Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('PARITY', 0.1475 * W, py0);
+  ctx.font = '700 13px "DM Sans", sans-serif';
+  ctx.fillText('HIGH', 0.132 * W, py0 + 22);
+  ctx.fillText('LOW', 0.163 * W, py0 + 22);
+  ctx.fillStyle = DARK_WINDOW;
+  ctx.fillRect(px0, py0 + 34, 0.067 * W, 0.148 * H);
+
+  // --- 6. Right-Side Selector Word Matrices (ADDR SELECT & DATA SELECT — NOT round tick dials!) ---
+  const drawWordMatrixBox = (y0V: number, y1V: number) => {
+    ctx.fillStyle = '#181215';
+    ctx.fillRect(0.736 * W, y0V * H, 0.228 * W, (y1V - y0V) * H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(0.736 * W, y0V * H, 0.228 * W, (y1V - y0V) * H);
+  };
+
+  drawWordMatrixBox(0.205, 0.485);
+  drawWordMatrixBox(0.555, 0.770);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(242,237,230,0.82)';
+  ctx.font = '700 15px "DM Sans", sans-serif';
+  ADDR_MATRIX_SPECS.forEach((m) => {
+    ctx.fillText(m.label, m.u * W, m.v * H);
+  });
+
+  DATA_MATRIX_SPECS.forEach((m) => {
+    const lines = m.label.split('\n');
+    const base = m.v * H - (lines.length > 1 ? 8 : 0);
+    lines.forEach((line, i) => {
+      ctx.fillText(line, m.u * W, base + i * 17);
+    });
+  });
+
+  // --- 7. Bottom Rounded-Top Colored Number Legend Tiles (21..0) ---
+  const tileY = 0.858 * H;
+  const tileH = 0.105 * H;
+  const tileW = 0.0278 * W;
+
+  for (let bit = 21; bit >= 0; bit--) {
+    const cx = getSrBitU(bit) * W;
+    const isRed = getSrBitColor(bit) === 'red';
+    ctx.fillStyle = isRed ? BRIGHT_RED : DEEP_PLUM;
+    drawRoundedTopRect(ctx, cx - tileW / 2, tileY, tileW, tileH, 9);
+    ctx.fill();
+
+    ctx.fillStyle = CREAM_INK;
+    ctx.font = '700 22px "DM Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(bit), cx, tileY + tileH * 0.56);
+  }
+
+  // Right-side 7 Control Switch Legend Tiles
+  CONTROL_SWITCH_SPECS.forEach((sw) => {
+    const cx = sw.u * W;
+    if (sw.legendColor === 'split') {
+      // Split ENABLE (bright red top) / HALT (plum bottom)
+      ctx.fillStyle = BRIGHT_RED;
+      drawRoundedTopRect(ctx, cx - tileW / 2, tileY, tileW, tileH * 0.5, 8);
+      ctx.fill();
+      ctx.fillStyle = DEEP_PLUM;
+      ctx.fillRect(cx - tileW / 2, tileY + tileH * 0.5, tileW, tileH * 0.5);
+
+      ctx.fillStyle = CREAM_INK;
+      ctx.font = '700 11px "DM Sans", sans-serif';
+      ctx.fillText('ENABLE', cx, tileY + tileH * 0.27);
+      ctx.fillText('HALT', cx, tileY + tileH * 0.76);
+    } else {
+      ctx.fillStyle = sw.legendColor === 'red' ? BRIGHT_RED : DEEP_PLUM;
+      drawRoundedTopRect(ctx, cx - tileW / 2, tileY, tileW, tileH, 8);
+      ctx.fill();
+
+      ctx.fillStyle = CREAM_INK;
+      if (sw.subLabel) {
+        const subLines = sw.subLabel.split('\n');
+        ctx.font = '700 10px "DM Sans", sans-serif';
+        ctx.fillText(sw.label, cx, tileY + tileH * 0.30);
+        subLines.forEach((ln, li) => {
+          ctx.fillText(ln, cx, tileY + tileH * (0.58 + li * 0.21));
+        });
+      } else {
+        ctx.font = '700 12px "DM Sans", sans-serif';
+        ctx.fillText(sw.label, cx, tileY + tileH * 0.55);
+      }
+    }
+  });
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Authentic DEC H960 crimson-magenta top marquee header */
+export function createDECHeaderTexture(
+  baySubtitle: string,
+  maxAniso: number,
+  showBrand = true,
+): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 192;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, '#c73a62');
+  grad.addColorStop(0.55, '#b62a50');
+  grad.addColorStop(1, '#7f1f3d');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#f2e8dc';
+  ctx.fillRect(0, 0, W, 8);
+  ctx.fillRect(0, H - 10, W, 10);
+
+  if (showBrand) {
+    const letters = 'digital';
+    for (let i = 0; i < letters.length; i++) {
+      const bx = 54 + i * 42;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(bx, 42, 36, 54);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 38px "DM Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(letters[i], bx + 18, 70);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 62px "DM Sans", sans-serif';
+    ctx.fillText('pdp11/70', 402, 70);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.font = '500 20px "DM Sans", sans-serif';
+    ctx.fillText('digital equipment corporation  ·  maynard massachusetts', 54, 132);
+  } else {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.font = '600 34px "DM Sans", sans-serif';
+    ctx.fillText(baySubtitle, W - 48, 86);
+    ctx.fillStyle = 'rgba(255,255,255,0.68)';
+    ctx.font = '500 18px "IBM Plex Mono", monospace';
+    ctx.fillText('H960 CABINET SYSTEM', W - 48, 132);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** DEC dark charcoal pebble / crinkle enamel finish + bump map */
+export function createCrinkleTextures(): {
+  colorMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const cc = document.createElement('canvas');
+  const bc = document.createElement('canvas');
+  cc.width = bc.width = size;
+  cc.height = bc.height = size;
+  const cctx = cc.getContext('2d')!;
+  const bctx = bc.getContext('2d')!;
+
+  cctx.fillStyle = '#252629';
+  cctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, size, size);
+
+  let seed = 117000;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let i = 0; i < 6500; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 0.8 + rand() * 1.4;
+    const v = rand();
+    cctx.fillStyle = v > 0.5 ? 'rgba(255,252,248,0.035)' : 'rgba(0,0,0,0.12)';
+    cctx.fillRect(x, y, r, r);
+
+    const b = Math.floor(85 + v * 90);
+    bctx.fillStyle = `rgb(${b},${b},${b})`;
+    bctx.fillRect(x, y, r, r);
+  }
+
+  const colorMap = new THREE.CanvasTexture(cc);
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+  colorMap.wrapS = colorMap.wrapT = THREE.RepeatWrapping;
+  colorMap.repeat.set(2, 2);
+
+  const bumpMap = new THREE.CanvasTexture(bc);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(2, 2);
+
+  return { colorMap, bumpMap };
+}
+
+/** 1970s computer-room raised floor tiles */
+export function createServerFloorTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#2d333b';
+  ctx.fillRect(0, 0, size, size);
+
+  let seed = 701170;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let i = 0; i < 7500; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const s = 1 + rand() * 2.1;
+    const v = rand();
+    ctx.fillStyle =
+      v < 0.35
+        ? 'rgba(210,215,222,0.045)'
+        : v < 0.72
+          ? 'rgba(15,18,22,0.09)'
+          : 'rgba(155,148,136,0.04)';
+    ctx.fillRect(x, y, s, s);
+  }
+
+  ctx.strokeStyle = 'rgba(10, 12, 16, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(0, 0, size, size);
+  ctx.beginPath();
+  ctx.moveTo(size / 2, 0);
+  ctx.lineTo(size / 2, size);
+  ctx.moveTo(0, size / 2);
+  ctx.lineTo(size, size / 2);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(12, 12);
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/**
+ * 600 mm fissured mineral-fibre lay-in ceiling tile (Night Shift Watch palette).
+ * Mapped 0..1 per tile, so the shadowed lay-in edge lands on every tile border.
+ */
+export function createAcousticTileTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#cfc9ba';
+  ctx.fillRect(0, 0, size, size);
+
+  let seed = 600600;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Mineral wool pits.
+  for (let i = 0; i < 2600; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const s = 0.8 + rand() * 1.8;
+    ctx.fillStyle = rand() < 0.5 ? 'rgba(120,112,96,0.16)' : 'rgba(246,242,230,0.16)';
+    ctx.fillRect(x, y, s, s);
+  }
+
+  // Classic needle fissures across the tile face.
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 260; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 4 + rand() * 11;
+    const ang = rand() * Math.PI;
+    ctx.strokeStyle = rand() < 0.6 ? 'rgba(112,104,88,0.20)' : 'rgba(250,247,236,0.22)';
+    ctx.lineWidth = 0.8 + rand() * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    ctx.stroke();
+  }
+
+  // Shadow gap where the tile rests on the T-bar grid.
+  ctx.strokeStyle = 'rgba(88,80,66,0.24)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, size - 6, size - 6);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** Opal prismatic diffuser of a recessed 1200 x 600 fluorescent troffer (2:1, like the fixture) */
+export function createTrofferDiffuserTexture(maxAniso: number): THREE.CanvasTexture {
+  const width = 192;
+  const height = 96;
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  const ctx = c.getContext('2d')!;
+
+  const glow = ctx.createRadialGradient(
+    width / 2,
+    height / 2,
+    6,
+    width / 2,
+    height / 2,
+    width * 0.62,
+  );
+  glow.addColorStop(0, '#fffdf2');
+  glow.addColorStop(0.62, '#f6f1e2');
+  glow.addColorStop(1, '#ddd8c8');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
+
+  // Prismatic micro-louvre pattern.
+  ctx.strokeStyle = 'rgba(168,178,188,0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x <= width; x += 8) {
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, height);
+  }
+  for (let y = 0; y <= height; y += 8) {
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(width, y + 0.5);
+  }
+  ctx.stroke();
+
+  // Frame lip shadow inside the troffer opening.
+  ctx.strokeStyle = 'rgba(96,92,80,0.34)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, width - 4, height - 4);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** Museum-accurate RK05 DECpack lower control strip (matches image_9ca7cb73.png & image_ebcca795.png) */
+export function createRK05LabelTexture(unitIndex: number, maxAniso: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 224;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#18181b';
+  ctx.fillRect(0, 0, 1024, 224);
+  ctx.strokeStyle = '#d4cec2';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(5, 5, 1014, 214);
+
+  // Authentic `decpack` white outlined badge on left
+  ctx.strokeStyle = '#e8e4da';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(32, 28, 220, 60);
+  ctx.fillStyle = '#f0ece2';
+  ctx.font = '700 36px "DM Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('decpack', 142, 58);
+
+  ctx.fillStyle = '#b9b4aa';
+  ctx.font = '600 22px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(`RK05  UNIT ${unitIndex}`, 34, 114);
+
+  // Horizontal chrome/black louvered air intake grille across lower strip
+  for (let x = 28; x < 996; x += 12) {
+    ctx.fillStyle = x % 24 === 0 ? '#46494f' : '#0f0f12';
+    ctx.fillRect(x, 146, 6, 56);
+  }
+  ctx.strokeStyle = '#9aa0a8';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(28, 146, 968, 56);
+
+  // Right-side 2x4 button matrix labels
+  const labels = ['PWR', 'RDY', 'ON CYL', 'WT PRT', 'LOAD', 'WT', 'RD', 'FAULT'];
+  labels.forEach((lbl, i) => {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    const bx = 716 + col * 68;
+    const by = 24 + row * 56;
+    ctx.fillStyle =
+      i === 0 ? '#e5dec9' : i === 1 || i === 2 ? '#e0b84b' : i === 7 ? '#b82a38' : '#d2cec6';
+    ctx.fillRect(bx, by, 56, 42);
+    ctx.strokeStyle = '#25262a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, 56, 42);
+    ctx.fillStyle = i === 7 ? '#fff' : '#18181a';
+    ctx.font = '700 11px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(lbl, bx + 28, by + 22);
+  });
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** Crisp TU56 dual DECtape upper switch strip decal (matches image_5f136d3a.png) */
+export function createTU56HeaderTexture(maxAniso: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#1b1c20';
+  ctx.fillRect(0, 0, 1024, 128);
+  ctx.strokeStyle = '#c8c3b8';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(3, 3, 1018, 122);
+
+  // Center divider between drive 5 and drive 6
+  ctx.fillStyle = '#33353b';
+  ctx.fillRect(508, 0, 8, 128);
+
+  for (let side = 0; side < 2; side++) {
+    const ox = side * 512;
+    ctx.strokeStyle = '#6c7078';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(ox + 28, 18, 456, 92);
+
+    ctx.fillStyle = '#ebe6da';
+    ctx.font = '700 18px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('WRITE', ox + 48, 46);
+    ctx.fillText('LOCK', ox + 48, 86);
+
+    ctx.textAlign = 'center';
+    ctx.fillText('REMOTE', ox + 256, 46);
+    ctx.fillText('LOCAL', ox + 256, 86);
+
+    ctx.textAlign = 'right';
+    ctx.fillText('FWD', ox + 464, 46);
+    ctx.fillText('REV', ox + 464, 86);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** Authentic putty-cream RL02 front panel branding & control legend decal (matches image_5f136d3a.png) */
+export function createRL02FaceTexture(maxAniso: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#d8d4ca';
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Faint authentic embossed `digital RL02` logo on lower-left face
+  const letters = 'digital';
+  ctx.strokeStyle = '#a8a49c';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < letters.length; i++) {
+    const bx = 56 + i * 24;
+    ctx.strokeRect(bx, 240, 21, 30);
+    ctx.fillStyle = '#97928a';
+    ctx.font = '600 20px "DM Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(letters[i], bx + 10.5, 255);
+  }
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#6f6b64';
+  ctx.font = '700 28px "DM Sans", sans-serif';
+  ctx.fillText('RL02', 238, 256);
+
+  // Subtle recessed dark bezel box framing the 4-button status cluster on right
+  ctx.strokeStyle = '#9f9a90';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(692, 224, 232, 62);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** TE16 / TU10 vertical operator control strip decal (matches image_ebcca795.png far left) */
+export function createTE16StatusTexture(maxAniso: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 768;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#202226';
+  ctx.fillRect(0, 0, 128, 768);
+  ctx.strokeStyle = '#757a82';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 4, 120, 760);
+
+  const items = [
+    { lbl: 'PWR', col: '#d43f48' },
+    { lbl: 'LOAD', col: '#d8d4c8' },
+    { lbl: 'ON LINE', col: '#4078c0' },
+    { lbl: 'WRT EN', col: '#e0b03a' },
+    { lbl: 'REW', col: '#d8d4c8' },
+    { lbl: 'UNLD', col: '#d8d4c8' },
+    { lbl: '800', col: '#4078c0' },
+    { lbl: '1600', col: '#d8d4c8' },
+  ];
+
+  items.forEach((it, idx) => {
+    const y = 44 + idx * 84;
+    ctx.fillStyle = it.col;
+    ctx.fillRect(28, y, 72, 52);
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(28, y, 72, 52);
+    ctx.fillStyle = it.col === '#d8d4c8' ? '#18181b' : '#ffffff';
+    ctx.font = '700 13px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(it.lbl, 64, y + 26);
+  });
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** Radial soft contact shadow grounding texture */
+export function createContactShadowTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(
+    size / 2,
+    size / 2,
+    size * 0.08,
+    size / 2,
+    size / 2,
+    size * 0.49,
+  );
+  grad.addColorStop(0, 'rgba(0,0,0,0.72)');
+  grad.addColorStop(0.55, 'rgba(0,0,0,0.34)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(c);
+}

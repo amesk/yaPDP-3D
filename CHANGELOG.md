@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to the Racks 3D companion are documented here.
+
+## [Unreleased]
+
+- fix: PDP-11/70 faceplate no longer paints the dark field right of the ADDRESS and DATA bands; both bands and the top status strip end on the right edge of the least significant LED
+- feat: PDP-11/70 panel lamps are larger garnet lenses with a red halo bloom, and the toggle paddles are molded round with smooth normals instead of showing sharp edges
+- test: faceplate layout unit tests (register border, addressing lamps alignment, no field right of the register, status strip width)
+- feat: computer room walls get the Night Shift Watch treatment — an off-white upper wall over a dark teal painted dado up to 1.05 m, a skirting board standing proud of the wall and a wall angle tucked under the ceiling tiles, all re-tinted with the night/studio lighting mode; the shell ends at the ceiling line instead of running up past it
+- test: wall shell unit tests (paint band split, inward-facing faces, skirting projection, wall angle framing the ceiling field, night/studio palette)
+- feat: VT52 and VT100 now stand on the Night Shift Watch computer-room task desk — a walnut HPL top with rounded corners on an olive-gray steel frame with apron rails and a drawer pedestal — re-proportioned from the scanned desk (1.61 x 0.83 m top, 47 mm thick)
+- change: both terminals share one desk model instead of separate oak and walnut boxes; desk contact shadows follow the new footprint
+- test: desk footprint unit tests (desk covers the terminal, contact shadow covers the desk, neighbour desks stay apart)
+- feat: suspended ceiling with twenty recessed 1200 x 600 troffer lamps closes the computer room from above; the four lamps over the equipment light the room with warm area light (skipped on software WebGL) and the ceiling hides itself while the camera is above it, so the room overview stays open
+- test: ceiling layout and geometry unit tests (tile module snapping, troffer placement, face winding, camera-hidden toggle)
+- feat: solo studio scene for each device alongside the room scene with a single WebGL renderer
+- feat: solo mode isolates the selected device while room mode keeps the rest of the equipment visible to the camera
+- feat: export the whole computer room to GLB
+- feat: unified computer room scene on a single WebGL renderer with camera view navigation between the room overview and PDP-11/70 angles
+- feat: smooth camera fly-over between views with mouse-interrupt handling
+- feat: shared room layout used both for device placement and camera view resolution (PDP-11/70 plus slots for ASR33, LP11, VT52 and VT100)
+- refactor: PDP-11/70 racks extracted into a renderer-agnostic device module
+- refactor: room floor, walls, fog and night/studio lighting moved into a shared room environment
+- change: standalone "solo" front panel mode removed; the panel is inspected via the "Панель" camera view
+- chore: removed unused AI Studio server dependencies, metadata and assets
+- chore: removed broken VT100Viewport copy from the VT52 project
+- test: unit tests for room layout, view registry and camera tween
+- feat: ASR33 teletype integrated into unified room scene with its own view group and dock
+- feat: LP11 line printer integrated into unified room scene with its own view group and dock
+- feat: VT52 terminal integrated into unified room scene with its own view group and dock
+- feat: VT100 terminal integrated into unified room scene with its own view group and dock
+- change: VT52 and VT100 now stand on desks with legs at operator height instead of resting on the room floor
+- fix: VT100 now shows its own VT100 welcome text instead of the VT52 demo buffer
+- test: demo buffer regression tests for the VT52 and VT100 terminal models

@@ -1,0 +1,4 @@
+meshes 208
+lamps 52 halos 52 visibleHalosInitially 0
+lamp radius 0.0039
+paddle sample: : verts=76 tris=48 bounds=0.0440x0.0320x0.0440

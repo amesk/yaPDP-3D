@@ -1,0 +1,22 @@
+{
+	"mcpServers": {
+		"chrome-devtools": {
+			"command": "npx",
+			"args": [
+				"-y",
+				"chrome-devtools-mcp@latest",
+				"--no-usage-statistics"
+			],
+			"alwaysAllow": [
+				"evaluate_script",
+				"list_console_messages",
+				"take_screenshot",
+				"resize_page",
+				"navigate_page",
+				"list_pages",
+				"click",
+				"take_snapshot"
+			]
+		}
+	}
+}
