@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createCrinkleTextures } from '../pdp11/panelTextures';
 import { createCrtGlassMaterial } from '../scene/crtGlassMaterial';
+import { createCrtRollBandMaterial } from '../scene/crtRollBand';
 import {
   VT52_KEY_UNIT,
   VT52_KEYS,
@@ -22,6 +23,8 @@ export interface VT52KeyHandle {
 export interface VT52Assembly {
   root: THREE.Group;
   screenMaterial: THREE.MeshStandardMaterial;
+  /** Vertical-hold roll band overlay; uniforms are driven by the device tick. */
+  crtRollBandMaterial: THREE.ShaderMaterial;
   keys: Map<string, VT52KeyHandle>;
   keyHitMeshes: THREE.Object3D[];
   keypadGroup: THREE.Group;
@@ -1678,6 +1681,17 @@ export function buildVT52Terminal(
   crtGlass.renderOrder = 2;
   crtGroup.add(crtGlass);
 
+  // Vertical-hold roll band sitting between the phosphor screen and the glass
+  const crtRollBandMat = trackMat(createCrtRollBandMaterial('CRT_Roll_Band'));
+  const crtRollBand = new THREE.Mesh(
+    trackGeo(buildCurvedCrtScreen(crtW, crtH, 0.0176)),
+    crtRollBandMat,
+  );
+  crtRollBand.name = 'VT52_CRT_Roll_Band';
+  crtRollBand.position.set(0, 0, -0.0145);
+  crtRollBand.renderOrder = 3;
+  crtGroup.add(crtRollBand);
+
   // =========================================================================
   // 5. RIGHT-SIDE DARK ESPRESSO FRONT PANEL + PROTRUDING DOCUMENT LEDGE
   // =========================================================================
@@ -2100,6 +2114,7 @@ export function buildVT52Terminal(
   return {
     root,
     screenMaterial,
+    crtRollBandMaterial: crtRollBandMat,
     keys: keyHandles,
     keyHitMeshes,
     keypadGroup,

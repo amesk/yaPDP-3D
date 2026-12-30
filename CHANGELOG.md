@@ -4,6 +4,8 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- feat: the VT52 and VT100 3D tubes show always-on live CRT effects — phosphor shimmer, high-voltage flicker, horizontal hold micro-jitter, a rolling vertical-hold band and scanline shimmer — driven purely by the render tick, kept out of the flat text mode, reduced on software WebGL and reset to the nominal frame for GLB export
+- test: CRT phosphor effect factor unit tests (shimmer, flicker, jitter, roll and scanline timing, ranges, loop seam, idle nominal frame and pure-module guard)
 - fix: the VT52 and VT100 flat text overlay opens only on the "Экран" view; the "Клавиатура" and "Обзор" views always show the 3D terminal, while the remembered "Текст"/"CRT" mode still reopens the overlay when the screen view returns
 - test: screen display mode regression check that the flat text overlay never opens on the terminal keyboard or overview views
 - change: the "Сбоку" and "Сзади" view buttons are removed, so every device group in the view switcher lists only its working camera angles

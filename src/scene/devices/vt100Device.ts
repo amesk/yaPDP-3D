@@ -8,6 +8,8 @@ import {
 import { TerminalState } from '../../vt100/terminalBuffer';
 import { DESK_HEIGHT } from '../roomLayout';
 import { createDesk } from '../deskGeometry';
+import { CRT_FX_IDLE_TIME, crtFxFrame } from '../crtFx';
+import { syncCrtRollBand } from '../crtRollBand';
 
 export interface VT100DeviceState {
   terminal: TerminalState;
@@ -160,6 +162,25 @@ export function createVT100Device(params: VT100DeviceParams): VT100Device {
     if (map) map.needsUpdate = true;
   };
 
+  // Always-on live CRT phosphor effects ported from the 2D terminal CSS.
+  // The emissiveIntensity baked into the geometry stays the nominal reference.
+  const screenNominalEmissive = assembly.screenMaterial.emissiveIntensity;
+  const screenTexture = assembly.screenMaterial.emissiveMap ?? assembly.screenMaterial.map;
+  // The roll band is one extra transparent quad, so it is skipped on software WebGL.
+  const rollBandEnabled = !isSoftwareGl;
+  let fxTime = 0;
+
+  const applyCrtFx = (t: number) => {
+    const frame = crtFxFrame(t);
+    assembly.screenMaterial.emissiveIntensity = screenNominalEmissive * frame.emissiveFactor;
+    // Horizontal micro-jerk: shift the raster sampling window, never the texture data
+    if (screenTexture) screenTexture.offset.x = frame.jitterUv;
+    syncCrtRollBand(assembly.crtRollBandMaterial, {
+      position: frame.roll.position,
+      intensity: rollBandEnabled ? frame.roll.intensity : 0,
+    });
+  };
+
   const setKeyTarget = (id: string, pressed: boolean) => {
     const kh = assembly.keys.get(id);
     if (!kh) return;
@@ -178,6 +199,10 @@ export function createVT100Device(params: VT100DeviceParams): VT100Device {
   };
 
   const step: VT100Device['step'] = (dt, instant = false) => {
+    // Live CRT effects run off elapsed time, independent of key press state
+    fxTime += dt;
+    applyCrtFx(fxTime);
+
     // Authentic ~1.8 Hz cursor blink driven by the host tick (no private rAF)
     blinkElapsed += dt;
     if (blinkElapsed >= CURSOR_BLINK_PERIOD) {
@@ -226,6 +251,9 @@ export function createVT100Device(params: VT100DeviceParams): VT100Device {
     redrawForExport: () => {
       cursorVisible = true;
       blinkElapsed = 0;
+      // Deterministic export frame: reset every live CRT effect to nominal
+      fxTime = CRT_FX_IDLE_TIME;
+      applyCrtFx(fxTime);
       redrawScreen(true);
     },
     dispose: () => {

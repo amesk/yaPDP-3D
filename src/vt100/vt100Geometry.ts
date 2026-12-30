@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createCrtGlassMaterial } from '../scene/crtGlassMaterial';
+import { createCrtRollBandMaterial } from '../scene/crtRollBand';
 import {
   KEY_TOTAL_COLS,
   KEY_TOTAL_ROWS,
@@ -30,6 +31,8 @@ export interface VT100KeyHandle {
 export interface VT100Assembly {
   root: THREE.Group;
   screenMaterial: THREE.MeshStandardMaterial;
+  /** Vertical-hold roll band overlay; uniforms are driven by the device tick. */
+  crtRollBandMaterial: THREE.ShaderMaterial;
   keys: Map<string, VT100KeyHandle>;
   keyHitMeshes: THREE.Object3D[];
   leds: VT100LedRefs;
@@ -1059,6 +1062,15 @@ export function buildVT100Terminal(
   crtGlass.renderOrder = 2;
   frontGroup.add(crtGlass);
 
+  // Vertical-hold roll band sitting between the phosphor screen and the glass
+  const crtRollBandMat = trackMat(createCrtRollBandMaterial('CRT_Roll_Band'));
+  const crtRollBandGeo = trackGeo(buildCurvedCrtScreen(crtWidth, crtHeight, 0.0168));
+  const crtRollBand = new THREE.Mesh(crtRollBandGeo, crtRollBandMat);
+  crtRollBand.name = 'VT100_CRT_Roll_Band';
+  crtRollBand.position.set(0, 0, -0.0355);
+  crtRollBand.renderOrder = 3;
+  frontGroup.add(crtRollBand);
+
   // ICONIC SMALL "[digital] VT100" BADGE seated flush on the sloped right tan panel!
   const badgeTex = trackTex(createDigitalBadgeTexture());
   const badgeMat = trackMat(
@@ -1625,6 +1637,7 @@ export function buildVT100Terminal(
   return {
     root,
     screenMaterial,
+    crtRollBandMaterial: crtRollBandMat,
     keys: keyHandles,
     keyHitMeshes,
     leds,
