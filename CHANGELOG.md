@@ -4,6 +4,9 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- feat: computer room dressing with procedural Night Shift props — venetian-blind windows on the back and left walls, operator chairs pulled up to the VT52 and VT100 desks, two filing cabinets and a three-bay magnetic tape library along the right wall, and a wall-mounted fire extinguisher
+- feat: the room overview dock gains per-group toggles for the procedural props (blinds, chairs, cabinets, extinguisher, tape shelves)
+- test: room props unit tests (anchors inside the shell, per-toggle group visibility, night/studio retint, backrest-to-spine clearance)
 - fix: VT52 and VT100 PC keyboard typing now preserves the typed character, so lowercase letters and Shift symbols reach the terminal instead of always landing as uppercase legend characters
 - feat: the room overview now shows an actions dock with the time-of-day lighting toggle and a global sound master switch that mutes the PDP-11, ASR33, LP11, VT52 and VT100
 - fix: VT52 and VT100 now accept PC keyboard typing in the 3D overview, screen and keyboard views, not only while the flat text mode is open

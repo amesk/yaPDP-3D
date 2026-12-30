@@ -4,13 +4,17 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { createServerFloorTexture } from '../pdp11/panelTextures';
 import { PANEL_MOUNT_POS } from '../pdp11/rackGeometry';
 import { createRoomCeiling } from './roomCeiling';
+import { createRoomProps } from './roomProps';
 import { createRoomWalls } from './roomWalls';
 import { ROOM_FLOOR_SIZE } from './roomLayout';
+import type { RoomPropsState } from './roomLayout';
 import type { LightingMode } from './views/types';
 
 export interface RoomEnvironmentApi {
   applyLighting: (mode: LightingMode) => void;
   setPanelDetached: (detached: boolean) => void;
+  /** Shows or hides the procedural room details (blinds, chairs, cabinets, ...). */
+  setRoomProps: (state: RoomPropsState) => void;
   /**
    * Keeps the suspended ceiling in sync with the camera height: above the tile
    * plane it hides, so the high overview camera still looks into an open room.
@@ -108,9 +112,15 @@ export function createRoomEnvironment(
   const ceiling = createRoomCeiling(maxAniso, isSoftwareGl);
   scene.add(ceiling.group, ceiling.lights);
 
+  // Procedural room dressing: blinds, operator chairs, cabinets, extinguisher
+  // and the magnetic tape shelves built on the shared ROOM_PROPS anchors.
+  const roomProps = createRoomProps();
+  scene.add(roomProps.group);
+
   const applyLighting = (mode: LightingMode) => {
     ceiling.applyLighting(mode);
     walls.applyLighting(mode);
+    roomProps.applyLighting(mode);
     if (mode === 'night') {
       scene.background = nightBg.clone();
       fog.color.copy(nightBg);
@@ -150,6 +160,10 @@ export function createRoomEnvironment(
     panelSpot.target.updateMatrixWorld();
   };
 
+  const setRoomProps = (state: RoomPropsState) => {
+    roomProps.setVisible(state);
+  };
+
   const syncCeiling = (cameraY: number) => {
     ceiling.syncCamera(cameraY);
   };
@@ -159,8 +173,10 @@ export function createRoomEnvironment(
     if (softbox) scene.remove(softbox);
     scene.remove(floor, walls.group);
     scene.remove(ceiling.group, ceiling.lights);
+    scene.remove(roomProps.group);
     walls.dispose();
     ceiling.dispose();
+    roomProps.dispose();
 
     floorGeo.dispose();
     floorMat.dispose();
@@ -175,6 +191,7 @@ export function createRoomEnvironment(
   return {
     applyLighting,
     setPanelDetached,
+    setRoomProps,
     syncCeiling,
     envTexture: envTex,
     dispose,

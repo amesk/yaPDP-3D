@@ -277,3 +277,141 @@ export function getDeviceWorldAabb(placement: DevicePlacement): RoomBounds {
     max: [placement.position[0] + halfX, placement.position[1] + 2, placement.position[2] + halfZ],
   };
 }
+
+/**
+ * Toggle state of the procedural room details ("living props") exposed by the
+ * room dock. Every detail is built by roomProps.ts from the anchors below.
+ */
+export type RoomPropsState = {
+  blinds: boolean;
+  chairs: boolean;
+  cabinets: boolean;
+  extinguisher: boolean;
+  tapeShelves: boolean;
+};
+
+/** All procedural room details are shown by default. */
+export const DEFAULT_ROOM_PROPS: RoomPropsState = {
+  blinds: true,
+  chairs: true,
+  cabinets: true,
+  extinguisher: true,
+  tapeShelves: true,
+};
+
+export interface BlindsWindowAnchor {
+  /** Centre of the glazing, just proud of the wall plane. */
+  center: Vec3;
+  /** Rotation around Y; the glazing plane faces into the room. */
+  yaw: number;
+  width: number;
+  height: number;
+}
+
+export interface ChairAnchor {
+  /** Operator chair base on the room floor, in front of its desk. */
+  position: Vec3;
+  /** Matches the terminal yaw: the chair looks toward its desk. */
+  yaw: number;
+}
+
+export interface CabinetAnchor {
+  /** Centre of the cabinet footprint on the room floor. */
+  position: Vec3;
+  /** Rotation around Y; local +Z (the door) faces into the room. */
+  yaw: number;
+  width: number;
+  depth: number;
+  height: number;
+}
+
+export interface ExtinguisherAnchor {
+  /** Floor point under the wall bracket. */
+  position: Vec3;
+  yaw: number;
+}
+
+export interface TapeShelfAnchor {
+  /** Centre of the shelf footprint on the room floor. */
+  position: Vec3;
+  /** Rotation around Y; the open front (local +Z) faces into the room. */
+  yaw: number;
+  length: number;
+  depth: number;
+  height: number;
+}
+
+/** Gap between the desk front edge and the operator chair centre. */
+export const CHAIR_DESK_GAP = 0.42;
+
+/** Chair centre offset from the terminal origin, measured along the desk normal. */
+const CHAIR_OFFSET_Z = DESK_FOOTPRINT.depth / 2 + CHAIR_DESK_GAP;
+
+/**
+ * Anchors of the procedural room details: venetian-blind windows on the north
+ * (back) and west (left) walls, operator chairs in front of the terminal desks,
+ * electrical cabinets and a tape shelf along the east (right) wall and a fire
+ * extinguisher on the north wall. Every anchor stays under ROOM_CEILING.level.
+ */
+export const ROOM_PROPS: {
+  blinds: { windows: readonly BlindsWindowAnchor[] };
+  chairs: readonly ChairAnchor[];
+  cabinets: readonly CabinetAnchor[];
+  extinguisher: ExtinguisherAnchor;
+  tapeShelves: readonly TapeShelfAnchor[];
+} = {
+  blinds: {
+    windows: [
+      // North (back) wall, 1.5 x 1.5 m lights: sill at 1.1 m, head at 2.6 m,
+      // clear of the 1.05 m dado line and of the 2.9 m ceiling.
+      { center: [-2.2, 1.85, ROOM_WALLS.backZ + 0.03], yaw: 0, width: 1.5, height: 1.5 },
+      { center: [2.2, 1.85, ROOM_WALLS.backZ + 0.03], yaw: 0, width: 1.5, height: 1.5 },
+      // West (left) wall: its inward normal points along +X, hence the +90 deg yaw.
+      { center: [-ROOM_WALLS.sideX + 0.03, 1.85, 0.4], yaw: Math.PI / 2, width: 1.5, height: 1.5 },
+      { center: [-ROOM_WALLS.sideX + 0.03, 1.85, 3.0], yaw: Math.PI / 2, width: 1.5, height: 1.5 },
+    ],
+  },
+  chairs: [
+    { position: transformLocalToWorld([0, 0, CHAIR_OFFSET_Z], LAYOUT.vt52), yaw: LAYOUT.vt52.yaw },
+    { position: transformLocalToWorld([0, 0, CHAIR_OFFSET_Z], LAYOUT.vt100), yaw: LAYOUT.vt100.yaw },
+  ],
+  cabinets: [
+    // East (right) wall: inward normal points along -X, hence the -90 deg yaw.
+    // The two columns are the Night Shift "Operations / Files & bulletin board"
+    // filing cabinets trimmed to fit our shell: 0.72 m wide, 0.42 m deep and
+    // five 0.30 m drawer fronts tall; side by side they take the satin-mushroom
+    // and celadon fronts that batch ships.
+    {
+      position: [ROOM_WALLS.sideX - 0.22, 0, -1.75],
+      yaw: -Math.PI / 2,
+      width: 0.72,
+      depth: 0.42,
+      height: 1.85,
+    },
+    {
+      position: [ROOM_WALLS.sideX - 0.22, 0, -0.9],
+      yaw: -Math.PI / 2,
+      width: 0.72,
+      depth: 0.42,
+      height: 1.85,
+    },
+  ],
+  extinguisher: {
+    // North wall emergency-station mirror, between the right window and the corner.
+    position: [3.85, 0, ROOM_WALLS.backZ + 0.14],
+    yaw: 0,
+  },
+  tapeShelves: [
+    // East wall, in front of the electrical cabinets. Three-bay magnetic tape
+    // library measured on the Night Shift "Tape library / Bay 1..3" batches:
+    // one bay is 1.055 x 0.411 x 2.088 m, so the run is 3.16 x 0.41 x 2.09 m
+    // with its back flush with the wall plane at ROOM_WALLS.sideX.
+    {
+      position: [ROOM_WALLS.sideX - 0.205, 0, 1.95],
+      yaw: -Math.PI / 2,
+      length: 3.16,
+      depth: 0.41,
+      height: 2.09,
+    },
+  ],
+};
