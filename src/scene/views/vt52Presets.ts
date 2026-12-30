@@ -22,13 +22,4 @@ export const VT52_PRESET_VIEWS: Record<VT52CameraPreset, PresetCamera> = {
     pos: [0.0, 0.32 + DESK_HEIGHT, 0.56],
     target: [0.0, 0.085 + DESK_HEIGHT, 0.195],
   },
-  side: {
-    // Right-side profile view (power switch & breaker bay)
-    pos: [0.96, 0.24 + DESK_HEIGHT, 0.02],
-    target: [0.04, 0.175 + DESK_HEIGHT, -0.02],
-  },
-  rear: {
-    pos: [-0.42, 0.32 + DESK_HEIGHT, -0.82],
-    target: [0.0, 0.16 + DESK_HEIGHT, -0.08],
-  },
 };

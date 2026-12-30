@@ -4,6 +4,11 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- change: the "Сбоку" and "Сзади" view buttons are removed, so every device group in the view switcher lists only its working camera angles
+- change: the app opens on the named camera preset of the active view with the camera locked to it, while free orbit, pan and zoom stay available through the "Свободная камера" toggle
+- test: view switcher regression check that no device group offers a side or rear angle
+- change: the ASR33 "Бумага" view is fitted to the roll paper at the printing head, so the paper fills about four fifths of the viewport width and the freshly printed first row stays in frame across window aspects
+- test: ASR33 paper view framing regression check (paper covers at least three quarters of the viewport width and the strike row stays in frame across aspect ratios)
 - fix: the VT52 and VT100 screen no longer draws a faint rectangular outline around the 80x24 text field, so the characters sit directly on the phosphor background
 - fix: the VT100 demo header fits the 80-column raster, so the trailing "[80x24 MODE]" badge shows its closing bracket instead of being cut off
 - test: terminal buffer regression check that both VT52 and VT100 demo headers keep the complete "[80x24 MODE]" badge

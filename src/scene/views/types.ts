@@ -1,16 +1,16 @@
-import type { DeviceId, Vec3 } from '../roomLayout';
+import type { DeviceId, RoomBounds, Vec3 } from '../roomLayout';
 
-export type { DeviceId, Vec3 };
+export type { DeviceId, RoomBounds, Vec3 };
 
-export type PDP11CameraPreset = 'overview' | 'panel' | 'tapes' | 'rl02' | 'rear';
+export type PDP11CameraPreset = 'overview' | 'panel' | 'tapes' | 'rl02';
 
-export type ASR33CameraPreset = 'overview' | 'keyboard' | 'paper' | 'tape' | 'side' | 'rear';
+export type ASR33CameraPreset = 'overview' | 'keyboard' | 'paper' | 'tape';
 
-export type LP11CameraPreset = 'overview' | 'paper' | 'panel' | 'side' | 'rear';
+export type LP11CameraPreset = 'overview' | 'paper' | 'panel';
 
-export type VT52CameraPreset = 'overview' | 'screen' | 'keyboard' | 'side' | 'rear';
+export type VT52CameraPreset = 'overview' | 'screen' | 'keyboard';
 
-export type VT100CameraPreset = 'overview' | 'screen' | 'keyboard' | 'rear';
+export type VT100CameraPreset = 'overview' | 'screen' | 'keyboard';
 
 export type PDP11PanelMode = 'docked' | 'detached';
 
@@ -34,6 +34,19 @@ export interface ViewCameraLocal {
   target: Vec3;
 }
 
+/**
+ * Device-local close-up fitted to an axis-aligned region of the device model.
+ * The fit runs in device-local space and is re-evaluated for the live viewport
+ * aspect, so the framed region keeps its share of the viewport width on resize.
+ */
+export interface ViewCameraLocalFit {
+  kind: 'localFit';
+  device: DeviceId;
+  bounds: RoomBounds;
+  dir: Vec3;
+  margin: number;
+}
+
 export interface ViewCameraAbsolute {
   kind: 'absolute';
   pos: Vec3;
@@ -46,7 +59,11 @@ export interface ViewCameraRoomFit {
   margin: number;
 }
 
-export type CameraSpec = ViewCameraLocal | ViewCameraAbsolute | ViewCameraRoomFit;
+export type CameraSpec =
+  | ViewCameraLocal
+  | ViewCameraLocalFit
+  | ViewCameraAbsolute
+  | ViewCameraRoomFit;
 
 export type DockId = 'pdp11' | 'asr33' | 'lp11' | 'vt52' | 'vt100' | null;
 

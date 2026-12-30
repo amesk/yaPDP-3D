@@ -4,7 +4,12 @@ import {
   transformLocalToWorld,
 } from '../roomLayout';
 import { fitCameraToBounds } from './fit';
-import { ASR33_PRESET_VIEWS } from './asr33Presets';
+import {
+  ASR33_PAPER_FIT_DIR,
+  ASR33_PAPER_FIT_MARGIN,
+  ASR33_PAPER_HEAD_BOUNDS,
+  ASR33_PRESET_VIEWS,
+} from './asr33Presets';
 import { LP11_PRESET_VIEWS } from './lp11Presets';
 import { PANEL_DETACHED_Z_OFFSET, PDP11_PRESET_VIEWS } from './pdp11Presets';
 import { VT52_PRESET_VIEWS } from './vt52Presets';
@@ -105,15 +110,6 @@ export const VIEW_REGISTRY: Record<ViewId, ViewDefinition> = {
     uiDock: 'pdp11',
     visible: ['pdp11'],
   },
-  'pdp11.rear': {
-    id: 'pdp11.rear',
-    label: 'Сзади',
-    group: 'pdp11',
-    camera: localPdp11('rear'),
-    fov: DEFAULT_FOV,
-    uiDock: 'pdp11',
-    visible: ['pdp11'],
-  },
   'asr33.overview': {
     id: 'asr33.overview',
     label: 'Обзор',
@@ -136,34 +132,26 @@ export const VIEW_REGISTRY: Record<ViewId, ViewDefinition> = {
     id: 'asr33.paper',
     label: 'Бумага',
     group: 'asr33',
-    camera: localAsr33('paper'),
+    // The paper close-up is fitted to the roll paper band at the printing head,
+    // so the paper keeps its share of the viewport width and the fresh strike
+    // row stays in frame at every viewport aspect.
+    camera: {
+      kind: 'localFit',
+      device: 'asr33',
+      bounds: ASR33_PAPER_HEAD_BOUNDS,
+      dir: ASR33_PAPER_FIT_DIR,
+      margin: ASR33_PAPER_FIT_MARGIN,
+    },
     fov: DEFAULT_FOV,
     uiDock: 'asr33',
     visible: ['asr33'],
+    refitOnResize: true,
   },
   'asr33.tape': {
     id: 'asr33.tape',
     label: 'Перфолента',
     group: 'asr33',
     camera: localAsr33('tape'),
-    fov: DEFAULT_FOV,
-    uiDock: 'asr33',
-    visible: ['asr33'],
-  },
-  'asr33.side': {
-    id: 'asr33.side',
-    label: 'Сбоку',
-    group: 'asr33',
-    camera: localAsr33('side'),
-    fov: DEFAULT_FOV,
-    uiDock: 'asr33',
-    visible: ['asr33'],
-  },
-  'asr33.rear': {
-    id: 'asr33.rear',
-    label: 'Сзади',
-    group: 'asr33',
-    camera: localAsr33('rear'),
     fov: DEFAULT_FOV,
     uiDock: 'asr33',
     visible: ['asr33'],
@@ -195,24 +183,6 @@ export const VIEW_REGISTRY: Record<ViewId, ViewDefinition> = {
     uiDock: 'lp11',
     visible: ['lp11'],
   },
-  'lp11.side': {
-    id: 'lp11.side',
-    label: 'Сбоку',
-    group: 'lp11',
-    camera: localLp11('side'),
-    fov: DEFAULT_FOV,
-    uiDock: 'lp11',
-    visible: ['lp11'],
-  },
-  'lp11.rear': {
-    id: 'lp11.rear',
-    label: 'Сзади',
-    group: 'lp11',
-    camera: localLp11('rear'),
-    fov: DEFAULT_FOV,
-    uiDock: 'lp11',
-    visible: ['lp11'],
-  },
   'vt52.overview': {
     id: 'vt52.overview',
     label: 'Обзор',
@@ -240,24 +210,6 @@ export const VIEW_REGISTRY: Record<ViewId, ViewDefinition> = {
     uiDock: 'vt52',
     visible: ['vt52'],
   },
-  'vt52.side': {
-    id: 'vt52.side',
-    label: 'Сбоку',
-    group: 'vt52',
-    camera: localVt52('side'),
-    fov: DEFAULT_FOV,
-    uiDock: 'vt52',
-    visible: ['vt52'],
-  },
-  'vt52.rear': {
-    id: 'vt52.rear',
-    label: 'Сзади',
-    group: 'vt52',
-    camera: localVt52('rear'),
-    fov: DEFAULT_FOV,
-    uiDock: 'vt52',
-    visible: ['vt52'],
-  },
   'vt100.overview': {
     id: 'vt100.overview',
     label: 'Обзор',
@@ -281,15 +233,6 @@ export const VIEW_REGISTRY: Record<ViewId, ViewDefinition> = {
     label: 'Клавиатура',
     group: 'vt100',
     camera: localVt100('keyboard'),
-    fov: DEFAULT_FOV,
-    uiDock: 'vt100',
-    visible: ['vt100'],
-  },
-  'vt100.rear': {
-    id: 'vt100.rear',
-    label: 'Сзади',
-    group: 'vt100',
-    camera: localVt100('rear'),
     fov: DEFAULT_FOV,
     uiDock: 'vt100',
     visible: ['vt100'],
@@ -323,7 +266,6 @@ export const VIEW_TREE: ViewGroup[] = [
       { id: 'pdp11.panel', label: 'Панель' },
       { id: 'pdp11.tapes', label: 'Ленты' },
       { id: 'pdp11.rl02', label: 'RL02' },
-      { id: 'pdp11.rear', label: 'Сзади' },
     ],
   },
   {
@@ -335,8 +277,6 @@ export const VIEW_TREE: ViewGroup[] = [
       { id: 'asr33.keyboard', label: 'Клавиатура' },
       { id: 'asr33.paper', label: 'Бумага' },
       { id: 'asr33.tape', label: 'Перфолента' },
-      { id: 'asr33.side', label: 'Сбоку' },
-      { id: 'asr33.rear', label: 'Сзади' },
     ],
   },
   {
@@ -347,8 +287,6 @@ export const VIEW_TREE: ViewGroup[] = [
       { id: 'lp11.overview', label: 'Обзор' },
       { id: 'lp11.paper', label: 'Бумага' },
       { id: 'lp11.panel', label: 'Панель' },
-      { id: 'lp11.side', label: 'Сбоку' },
-      { id: 'lp11.rear', label: 'Сзади' },
     ],
   },
   {
@@ -359,8 +297,6 @@ export const VIEW_TREE: ViewGroup[] = [
       { id: 'vt52.overview', label: 'Обзор' },
       { id: 'vt52.screen', label: 'Экран' },
       { id: 'vt52.keyboard', label: 'Клавиатура' },
-      { id: 'vt52.side', label: 'Сбоку' },
-      { id: 'vt52.rear', label: 'Сзади' },
     ],
   },
   {
@@ -371,7 +307,6 @@ export const VIEW_TREE: ViewGroup[] = [
       { id: 'vt100.overview', label: 'Обзор' },
       { id: 'vt100.screen', label: 'Экран' },
       { id: 'vt100.keyboard', label: 'Клавиатура' },
-      { id: 'vt100.rear', label: 'Сзади' },
     ],
   },
 ];
@@ -395,6 +330,23 @@ export function resolveView(viewId: ViewId, ctx: ResolveContext): ResolvedView {
   if (spec.kind === 'roomFit') {
     const fit = fitCameraToBounds(ROOM_BOUNDS, spec.dir, def.fov, aspect, spec.margin);
     return { pos: fit.position, target: fit.target, fov: def.fov };
+  }
+
+  if (spec.kind === 'localFit') {
+    // The fit runs in device-local space; a device yaw is a rotation about Y, so
+    // the fitted pose stays valid after it is mapped into world space.
+    const fit = fitCameraToBounds(spec.bounds, spec.dir, def.fov, aspect, spec.margin);
+    const localPos: Vec3 = [fit.position[0], fit.position[1], fit.position[2]];
+    const localTarget: Vec3 = [fit.target[0], fit.target[1], fit.target[2]];
+    if (ctx.sceneMode === 'solo') {
+      return { pos: localPos, target: localTarget, fov: def.fov };
+    }
+    const placement = getDevicePlacement(spec.device);
+    return {
+      pos: transformLocalToWorld(localPos, placement),
+      target: transformLocalToWorld(localTarget, placement),
+      fov: def.fov,
+    };
   }
 
   if (spec.kind === 'local') {

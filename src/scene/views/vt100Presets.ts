@@ -22,8 +22,4 @@ export const VT100_PRESET_VIEWS: Record<VT100CameraPreset, PresetCamera> = {
     pos: [0.0, 0.31 + DESK_HEIGHT, 0.52],
     target: [0.0, 0.04 + DESK_HEIGHT, 0.198],
   },
-  rear: {
-    pos: [-0.38, 0.31 + DESK_HEIGHT, -0.76],
-    target: [0, 0.16 + DESK_HEIGHT, -0.08],
-  },
 };

@@ -6,17 +6,69 @@ import {
   ROOM_CEILING,
   transformLocalToWorld,
 } from '../src/scene/roomLayout';
+import type { Vec3 } from '../src/scene/roomLayout';
 import { ASR33_PRESET_VIEWS } from '../src/scene/views/asr33Presets';
 import { LP11_PRESET_VIEWS } from '../src/scene/views/lp11Presets';
 import { PDP11_PRESET_VIEWS } from '../src/scene/views/pdp11Presets';
 import { VT52_PRESET_VIEWS } from '../src/scene/views/vt52Presets';
 import { VT100_PRESET_VIEWS } from '../src/scene/views/vt100Presets';
 import { resolveView, VIEW_REGISTRY, VIEW_TREE } from '../src/scene/views/registry';
-import type { ViewId } from '../src/scene/views/types';
+import type { ResolvedView, ViewId } from '../src/scene/views/types';
 
 const viewIds = Object.keys(VIEW_REGISTRY) as ViewId[];
 const ALL_DEVICE_IDS = ['pdp11', 'asr33', 'lp11', 'vt52', 'vt100'];
 const dockedCtx = { aspect: 16 / 9, pdp11PanelMode: 'docked' as const };
+const soloCtx = { aspect: 16 / 9, pdp11PanelMode: 'docked' as const, sceneMode: 'solo' as const };
+
+/** Every ASR33 camera preset, including the fitted paper view. */
+const ASR33_VIEW_PRESETS = [...Object.keys(ASR33_PRESET_VIEWS), 'paper'];
+
+/** Roll paper width at the printing head (see asr33Geometry.ts PAPER_WIDTH). */
+const ASR33_PAPER_HALF_WIDTH = 0.107;
+/** Active strike line of the roll paper in device-local space (renderASR33Paper). */
+const ASR33_STRIKE_LINE: Vec3 = [0, 0.835, -0.08];
+/** Bottom edge of the paper head band, just under the platen. */
+const ASR33_PAPER_BOTTOM: Vec3 = [0, 0.804, -0.12];
+
+function sub(a: Vec3, b: Vec3): Vec3 {
+  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+}
+
+function dot(a: Vec3, b: Vec3): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+function cross(a: Vec3, b: Vec3): Vec3 {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+function normalize(v: Vec3): Vec3 {
+  const len = Math.hypot(v[0], v[1], v[2]);
+  return [v[0] / len, v[1] / len, v[2] / len];
+}
+
+/** Projects a point into normalised device coordinates for a resolved camera pose. */
+function projectToNdc(
+  pose: ResolvedView,
+  aspect: number,
+  point: Vec3,
+): { x: number; y: number; depth: number } {
+  const forward = normalize(sub(pose.target, pose.pos));
+  const right = normalize(cross(forward, [0, 1, 0]));
+  const up = cross(right, forward);
+  const rel = sub(point, pose.pos);
+  const depth = dot(rel, forward);
+  const tanV = Math.tan((pose.fov * Math.PI) / 360);
+  return {
+    x: dot(rel, right) / (depth * tanV * aspect),
+    y: dot(rel, up) / (depth * tanV),
+    depth,
+  };
+}
 
 test('every registry entry defines a label, camera and visible devices', () => {
   for (const id of viewIds) {
@@ -24,6 +76,18 @@ test('every registry entry defines a label, camera and visible devices', () => {
     assert.ok(def.label.length > 0, `${id}: label`);
     assert.ok(def.visible.length > 0, `${id}: visible`);
     assert.ok(Number.isFinite(def.fov) && def.fov > 0, `${id}: fov`);
+  }
+});
+
+test('view switcher offers no side or rear angles for any device', () => {
+  const hidden = /\.(side|rear)$/;
+  for (const group of VIEW_TREE) {
+    assert.ok(!hidden.test(group.defaultView), `${group.id}: default view is hidden`);
+    for (const item of group.views) {
+      assert.ok(!hidden.test(item.id), `${item.id} must not be listed in the view switcher`);
+      assert.notEqual(item.label, 'Сбоку', `${item.id}: side button`);
+      assert.notEqual(item.label, 'Сзади', `${item.id}: rear button`);
+    }
   }
 });
 
@@ -54,7 +118,7 @@ test('PDP-11 local presets resolve through the placement transform', () => {
   }
 });
 
-test('ASR33 local presets resolve through the placement transform', () => {
+test('ASR33 fixed local presets resolve through the placement transform', () => {
   for (const preset of Object.keys(ASR33_PRESET_VIEWS) as Array<
     keyof typeof ASR33_PRESET_VIEWS
   >) {
@@ -73,18 +137,63 @@ test('ASR33 local presets resolve through the placement transform', () => {
   }
 });
 
-test('ASR33 view group lists all six camera presets and owns the ASR33 dock', () => {
+test('ASR33 paper view frames the printing head paper at three quarters of the viewport width', () => {
+  // Aspect ratios from 4:3 to ultrawide: the fit is re-evaluated per aspect, so
+  // the paper share of the viewport width must hold at every one of them.
+  for (const aspect of [4 / 3, 16 / 10, 16 / 9, 21 / 9]) {
+    const pose = resolveView('asr33.paper', { ...soloCtx, aspect });
+    const left = projectToNdc(pose, aspect, [
+      -ASR33_PAPER_HALF_WIDTH,
+      ASR33_STRIKE_LINE[1],
+      ASR33_STRIKE_LINE[2],
+    ]);
+    const right = projectToNdc(pose, aspect, [
+      ASR33_PAPER_HALF_WIDTH,
+      ASR33_STRIKE_LINE[1],
+      ASR33_STRIKE_LINE[2],
+    ]);
+    assert.ok(left.depth > 0 && right.depth > 0, `aspect ${aspect}: paper behind camera`);
+    const widthShare = (right.x - left.x) / 2;
+    assert.ok(
+      widthShare >= 0.75,
+      `aspect ${aspect}: paper covers ${widthShare.toFixed(3)} of the viewport width`,
+    );
+    assert.ok(left.x > -1 && right.x < 1, `aspect ${aspect}: paper cut by the frame sides`);
+
+    // The freshly printed first row and the paper right under the platen stay in frame.
+    const strikeCentre = projectToNdc(pose, aspect, ASR33_STRIKE_LINE);
+    const paperBottom = projectToNdc(pose, aspect, ASR33_PAPER_BOTTOM);
+    assert.ok(Math.abs(strikeCentre.y) < 1, `aspect ${aspect}: strike row out of frame`);
+    assert.ok(Math.abs(paperBottom.y) < 1, `aspect ${aspect}: paper bottom out of frame`);
+  }
+});
+
+test('ASR33 paper view keeps the solo pose and maps it through the room placement', () => {
+  const local = resolveView('asr33.paper', soloCtx);
+  const world = resolveView('asr33.paper', dockedCtx);
+  assert.deepEqual(world.pos, transformLocalToWorld(local.pos, LAYOUT.asr33));
+  assert.deepEqual(world.target, transformLocalToWorld(local.target, LAYOUT.asr33));
+  assert.equal(local.fov, VIEW_REGISTRY['asr33.paper'].fov);
+});
+
+test('ASR33 paper view refits when the viewport aspect changes', () => {
+  const wide = resolveView('asr33.paper', { ...soloCtx, aspect: 21 / 9 });
+  const narrow = resolveView('asr33.paper', { ...soloCtx, aspect: 4 / 3 });
+  assert.ok(wide.pos[2] < narrow.pos[2], 'a wider viewport moves the camera closer');
+});
+
+test('ASR33 view group lists all four camera presets and owns the ASR33 dock', () => {
   const group = VIEW_TREE.find((g) => g.id === 'asr33');
   assert.ok(group, 'ASR33 group missing from VIEW_TREE');
   assert.equal(group.defaultView, 'asr33.overview');
   const ids = group.views.map((v) => v.id);
-  for (const preset of Object.keys(ASR33_PRESET_VIEWS)) {
+  for (const preset of ASR33_VIEW_PRESETS) {
     const id = `asr33.${preset}` as ViewId;
     assert.ok(ids.includes(id), `${id} missing from ASR33 group`);
     assert.equal(VIEW_REGISTRY[id].uiDock, 'asr33', `${id}: dock`);
     assert.deepEqual(VIEW_REGISTRY[id].visible, ALL_DEVICE_IDS, `${id}: visible`);
   }
-  assert.equal(ids.length, Object.keys(ASR33_PRESET_VIEWS).length);
+  assert.equal(ids.length, ASR33_VIEW_PRESETS.length);
 });
 
 test('LP11 local presets resolve through the placement transform', () => {
@@ -127,7 +236,7 @@ test('VT52 local presets resolve through the placement transform', () => {
   }
 });
 
-test('VT52 view group lists all five camera presets and owns the VT52 dock', () => {
+test('VT52 view group lists all three camera presets and owns the VT52 dock', () => {
   const group = VIEW_TREE.find((g) => g.id === 'vt52');
   assert.ok(group, 'VT52 group missing from VIEW_TREE');
   assert.equal(group.label, 'VT52');
@@ -178,7 +287,7 @@ test('VT52 and VT100 presets sit above the desk height', () => {
   }
 });
 
-test('VT100 view group lists all four camera presets and owns the VT100 dock', () => {
+test('VT100 view group lists all three camera presets and owns the VT100 dock', () => {
   const group = VIEW_TREE.find((g) => g.id === 'vt100');
   assert.ok(group, 'VT100 group missing from VIEW_TREE');
   assert.equal(group.label, 'VT100');

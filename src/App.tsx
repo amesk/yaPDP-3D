@@ -88,7 +88,8 @@ export default function App() {
   const [soloMode, setSoloMode] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   // Free camera: orbit, pan and zoom by hand, enabled in every view at once.
-  const [freeCamera, setFreeCamera] = useState(true);
+  // Starts locked so the app opens on the named preset of the active view.
+  const [freeCamera, setFreeCamera] = useState(false);
   const [dockOpen, setDockOpen] = useState(true);
   // Same curtain behaviour as the bottom docks, but for the top bar.
   const [topBarOpen, setTopBarOpen] = useState(true);

@@ -32,8 +32,4 @@ export const PDP11_PRESET_VIEWS: Record<PDP11CameraPreset, PresetCamera> = {
     pos: [BAY_X.rl02, 1.02, 1.72],
     target: [BAY_X.rl02, 0.96, 0.34],
   },
-  rear: {
-    pos: [-0.55, 1.1, -1.78],
-    target: [0.0, 0.9, 0.25],
-  },
 };
