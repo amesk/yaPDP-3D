@@ -38,6 +38,8 @@ export interface VT100ControllerParams {
   /** True while a VT100 camera view is active; gates PC keyboard capture. */
   enabled: boolean;
   visualRef: VT100VisualRef;
+  /** Global audio master switch from the room actions panel (defaults to on). */
+  globalSoundEnabled?: boolean;
 }
 
 export interface VT100ControllerApi {
@@ -87,6 +89,7 @@ export interface VT100ControllerApi {
 export function useVT100Controller({
   enabled,
   visualRef,
+  globalSoundEnabled = true,
 }: VT100ControllerParams): VT100ControllerApi {
   const inputTextRef = useRef('');
   const seqRef = useRef(0);
@@ -109,8 +112,8 @@ export function useVT100Controller({
   const [lastExport, setLastExport] = useState<ExportStats | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  const soundRef = useRef(soundEnabled);
-  soundRef.current = soundEnabled;
+  const soundRef = useRef(soundEnabled && globalSoundEnabled);
+  soundRef.current = soundEnabled && globalSoundEnabled;
 
   const pushKeyLog = useCallback(
     (label: string, keyId: string, vtSequence: string, source: VT100LogSource) => {
@@ -135,18 +138,56 @@ export function useVT100Controller({
     setHeldKeys((prev) => prev.filter((item) => item !== label));
   }, []);
 
+  // Applies a physical/3D key to the VT100 buffer (typing, cursor, enter, backspace).
+  // `charOverride` carries the actual typed character from the PC keyboard so case
+  // and Shift symbols follow the host layout; 3D key clicks keep the legend char.
+  const applyKeyToTerminal = useCallback((def: VT100KeyDef, charOverride?: string) => {
+    if (def.id === 'RETURN' || def.id === 'KP_ENTER' || def.id === 'LINEFEED') {
+      setTerminal((prev) => newLine(prev));
+    } else if (def.id === 'BACKSPACE' || def.id === 'DELETE') {
+      setTerminal((prev) => backspace(prev));
+    } else if (def.id === 'UP') {
+      setTerminal((prev) => moveCursor(prev, -1, 0));
+    } else if (def.id === 'DOWN') {
+      setTerminal((prev) => moveCursor(prev, 1, 0));
+    } else if (def.id === 'LEFT') {
+      setTerminal((prev) => moveCursor(prev, 0, -1));
+    } else if (def.id === 'RIGHT') {
+      setTerminal((prev) => moveCursor(prev, 0, 1));
+    } else if (def.char || charOverride) {
+      setTerminal((prev) => writeText(prev, charOverride ?? def.char!));
+    } else if (def.id === 'SETUP') {
+      setLedLocal((v) => !v);
+    }
+  }, []);
+
+  const isEditableTarget = (target: EventTarget | null): boolean => {
+    const el = target as HTMLElement | null;
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  };
+
   // Physical PC keyboard capture (active only while a VT100 view is shown)
   useEffect(() => {
     if (!enabled) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
+      // Let the focused dock/overlay text input handle its own keystrokes.
+      if (isEditableTarget(e.target)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
       const vtDef = KEY_BY_DOM_CODE.get(e.code);
       const displayLabel = vtDef ? vtDef.label.replace('\n', ' ') || 'SPACE' : e.key.toUpperCase();
       const keyId = vtDef ? vtDef.id : e.code;
       const vtSeq = vtDef ? vtDef.vtSequence : `KEY ${e.key}`;
 
       if (vtDef) {
+        e.preventDefault();
         visualRef.current?.setVT100KeyPressed(vtDef.id, true);
+        // Preserve the typed character (lowercase/uppercase and Shift symbols).
+        const typedChar = e.key.length === 1 ? e.key : undefined;
+        applyKeyToTerminal(vtDef, typedChar);
       }
 
       if (!e.repeat) {
@@ -182,7 +223,7 @@ export function useVT100Controller({
       VT100_KEYS.forEach((k) => visualRef.current?.setVT100KeyPressed(k.id, false));
       setHeldKeys([]);
     };
-  }, [enabled, addHeld, removeHeld, pushKeyLog]);
+  }, [enabled, addHeld, removeHeld, pushKeyLog, applyKeyToTerminal]);
 
   // Direct clicks on the 3D VT100 keyboard
   const handle3DKeyDown = useCallback(
@@ -193,26 +234,9 @@ export function useVT100Controller({
       if (soundRef.current) {
         playKeyClick(def.id === 'SPACE' || def.id === 'RETURN' || def.id === 'KP_ENTER');
       }
-
-      if (def.id === 'RETURN' || def.id === 'KP_ENTER' || def.id === 'LINEFEED') {
-        setTerminal((prev) => newLine(prev));
-      } else if (def.id === 'BACKSPACE' || def.id === 'DELETE') {
-        setTerminal((prev) => backspace(prev));
-      } else if (def.id === 'UP') {
-        setTerminal((prev) => moveCursor(prev, -1, 0));
-      } else if (def.id === 'DOWN') {
-        setTerminal((prev) => moveCursor(prev, 1, 0));
-      } else if (def.id === 'LEFT') {
-        setTerminal((prev) => moveCursor(prev, 0, -1));
-      } else if (def.id === 'RIGHT') {
-        setTerminal((prev) => moveCursor(prev, 0, 1));
-      } else if (def.char) {
-        setTerminal((prev) => writeText(prev, def.char!));
-      } else if (def.id === 'SETUP') {
-        setLedLocal((v) => !v);
-      }
+      applyKeyToTerminal(def);
     },
-    [addHeld, pushKeyLog],
+    [addHeld, pushKeyLog, applyKeyToTerminal],
   );
 
   const handle3DKeyUp = useCallback(
