@@ -34,6 +34,7 @@ import {
   resolveView,
   VIEW_REGISTRY,
 } from './views/registry';
+import { resolvePartView } from './views/partViews';
 import type { LightingMode, PDP11PanelMode, SceneMode, ViewId } from './views/types';
 
 export interface RoomViewportHandle {
@@ -108,115 +109,6 @@ interface RoomViewportProps {
   vt100State: VT100DeviceState;
   vt100Callbacks: VT100ViewportCallbacks;
   onDeviceSelect?: (device: DeviceId, targetView?: ViewId) => void;
-}
-
-const DEVICE_PART_VIEWS: Record<
-  DeviceId,
-  ReadonlyArray<{ names: ReadonlySet<string>; view: ViewId }>
-> = {
-  pdp11: [
-    {
-      names: new Set(['PDP11_70_FrontPanel']),
-      view: 'pdp11.panel',
-    },
-  ],
-  asr33: [
-    {
-      names: new Set([
-        'ASR33_Vertical_Paper_Rack',
-        'Paper_Display_Backplate',
-        'Paper_Supply_Roll',
-        'Continuous_Roll_Paper_Web',
-        'Platen_Roller',
-        'Hood_Pivot',
-      ]),
-      view: 'asr33.paper',
-    },
-    {
-      names: new Set(['ASR33_Keyboard']),
-      view: 'asr33.keyboard',
-    },
-  ],
-  lp11: [
-    {
-      names: new Set([
-        'Paper_Supply_Stack',
-        'Paper_Lower_Feed_Web',
-        'Paper_Web',
-        'LP11_Output_Paper_Basket',
-        'Paper_Output_Stack',
-        'Paper_Output_Drape_Web',
-        'Paper_Bail_Bar',
-        'Acoustic_Hood_Window',
-      ]),
-      view: 'lp11.paper',
-    },
-    {
-      names: new Set(['LP11_Operator_Control_Panel']),
-      view: 'lp11.panel',
-    },
-  ],
-  vt52: [
-    {
-      names: new Set([
-        'VT52_CRT_Assembly',
-        'VT52_CRT_Screen',
-        'VT52_CRT_Glass',
-        'CRT_Bezel_Gasket',
-      ]),
-      view: 'vt52.screen',
-    },
-    {
-      names: new Set([
-        'VT52_Keyboard_Deck',
-        'Keyboard_Dark_Faceplate',
-        'VT52_Keys_Main',
-        'VT52_Keys_Keypad',
-      ]),
-      view: 'vt52.keyboard',
-    },
-  ],
-  vt100: [
-    {
-      names: new Set([
-        'VT100_Front_CRT_Assembly',
-        'VT100_CRT_Screen',
-        'VT100_CRT_Glass',
-        'CRT_Hood_Funnel',
-        'CRT_Dark_Top_Band',
-      ]),
-      view: 'vt100.screen',
-    },
-    {
-      names: new Set([
-        'VT100_Keyboard',
-        'Keyboard_Lower_Shell',
-        'Keyboard_Upper_Shell',
-        'VT100_Key_Bed',
-        'Keyboard_Dark_Faceplate',
-        'VT100_Keys',
-      ]),
-      view: 'vt100.keyboard',
-    },
-  ],
-};
-
-function resolvePartView(
-  device: DeviceId,
-  hitObject: THREE.Object3D,
-  deviceRoot: THREE.Object3D,
-): ViewId | undefined {
-  const rules = DEVICE_PART_VIEWS[device];
-  let cur: THREE.Object3D | null = hitObject;
-  while (cur && cur !== deviceRoot) {
-    if (cur.name) {
-      for (const rule of rules) {
-        if (rule.names.has(cur.name)) return rule.view;
-      }
-    }
-    cur = cur.parent;
-  }
-  return undefined;
 }
 
 /**
