@@ -11,7 +11,13 @@ import {
   ASR33_PRESET_VIEWS,
 } from './asr33Presets';
 import { LP11_PRESET_VIEWS } from './lp11Presets';
-import { PANEL_DETACHED_Z_OFFSET, PDP11_PRESET_VIEWS } from './pdp11Presets';
+import {
+  PANEL_DETACHED_Z_OFFSET,
+  PDP11_DEVICE_FIT_DIR,
+  PDP11_DEVICE_FIT_MARGIN,
+  PDP11_FIT_BOUNDS,
+  PDP11_PRESET_VIEWS,
+} from './pdp11Presets';
 import { VT52_PRESET_VIEWS } from './vt52Presets';
 import { VT100_PRESET_VIEWS } from './vt100Presets';
 import type {
@@ -21,7 +27,7 @@ import type {
   ViewGroup,
   ViewId,
 } from './types';
-import type { DeviceId, Vec3 } from '../roomLayout';
+import type { DeviceId, RoomBounds, Vec3 } from '../roomLayout';
 
 const DEFAULT_FOV = 38;
 const DEFAULT_ASPECT = 16 / 9;
@@ -31,6 +37,23 @@ function localPdp11(
 ): ViewDefinition['camera'] {
   const view = PDP11_PRESET_VIEWS[preset];
   return { kind: 'local', device: 'pdp11', pos: view.pos, target: view.target };
+}
+
+/**
+ * Close-up of one piece of the PDP-11/70 equipment, fitted to its device-local
+ * bounds so the device stays centred and fully in frame on every aspect ratio.
+ */
+function pdp11Fit(
+  preset: keyof typeof PDP11_FIT_BOUNDS,
+): ViewDefinition['camera'] {
+  const bounds: RoomBounds = PDP11_FIT_BOUNDS[preset];
+  return {
+    kind: 'localFit',
+    device: 'pdp11',
+    bounds,
+    dir: PDP11_DEVICE_FIT_DIR,
+    margin: PDP11_DEVICE_FIT_MARGIN,
+  };
 }
 
 function localAsr33(
@@ -109,6 +132,46 @@ export const VIEW_REGISTRY: Record<ViewId, ViewDefinition> = {
     fov: DEFAULT_FOV,
     uiDock: 'pdp11',
     visible: ['pdp11'],
+  },
+  'pdp11.rp06Left': {
+    id: 'pdp11.rp06Left',
+    label: 'RP06',
+    group: 'pdp11',
+    camera: pdp11Fit('rp06Left'),
+    fov: DEFAULT_FOV,
+    uiDock: 'pdp11',
+    visible: ['pdp11'],
+    refitOnResize: true,
+  },
+  'pdp11.ptr11': {
+    id: 'pdp11.ptr11',
+    label: 'PTR11',
+    group: 'pdp11',
+    camera: pdp11Fit('ptr11'),
+    fov: DEFAULT_FOV,
+    uiDock: 'pdp11',
+    visible: ['pdp11'],
+    refitOnResize: true,
+  },
+  'pdp11.ra81': {
+    id: 'pdp11.ra81',
+    label: 'RA81',
+    group: 'pdp11',
+    camera: pdp11Fit('ra81'),
+    fov: DEFAULT_FOV,
+    uiDock: 'pdp11',
+    visible: ['pdp11'],
+    refitOnResize: true,
+  },
+  'pdp11.rk05': {
+    id: 'pdp11.rk05',
+    label: 'RK05',
+    group: 'pdp11',
+    camera: pdp11Fit('rk05'),
+    fov: DEFAULT_FOV,
+    uiDock: 'pdp11',
+    visible: ['pdp11'],
+    refitOnResize: true,
   },
   'asr33.overview': {
     id: 'asr33.overview',
@@ -266,6 +329,10 @@ export const VIEW_TREE: ViewGroup[] = [
       { id: 'pdp11.panel', label: 'Панель' },
       { id: 'pdp11.tapes', label: 'Ленты' },
       { id: 'pdp11.rl02', label: 'RL02' },
+      { id: 'pdp11.rp06Left', label: 'RP06' },
+      { id: 'pdp11.ptr11', label: 'PTR11' },
+      { id: 'pdp11.ra81', label: 'RA81' },
+      { id: 'pdp11.rk05', label: 'RK05' },
     ],
   },
   {

@@ -4,12 +4,14 @@ import {
   DESK_HEIGHT,
   LAYOUT,
   ROOM_CEILING,
+  RP06_FOOTPRINT,
+  RP06_RACKS,
   transformLocalToWorld,
 } from '../src/scene/roomLayout';
 import type { Vec3 } from '../src/scene/roomLayout';
 import { ASR33_PRESET_VIEWS } from '../src/scene/views/asr33Presets';
 import { LP11_PRESET_VIEWS } from '../src/scene/views/lp11Presets';
-import { PDP11_PRESET_VIEWS } from '../src/scene/views/pdp11Presets';
+import { PDP11_FIT_BOUNDS, PDP11_PRESET_VIEWS } from '../src/scene/views/pdp11Presets';
 import { VT52_PRESET_VIEWS } from '../src/scene/views/vt52Presets';
 import { VT100_PRESET_VIEWS } from '../src/scene/views/vt100Presets';
 import { resolveView, VIEW_REGISTRY, VIEW_TREE } from '../src/scene/views/registry';
@@ -19,6 +21,12 @@ const viewIds = Object.keys(VIEW_REGISTRY) as ViewId[];
 const ALL_DEVICE_IDS = ['pdp11', 'asr33', 'lp11', 'vt52', 'vt100'];
 const dockedCtx = { aspect: 16 / 9, pdp11PanelMode: 'docked' as const };
 const soloCtx = { aspect: 16 / 9, pdp11PanelMode: 'docked' as const, sceneMode: 'solo' as const };
+
+/** Every PDP-11 camera preset, including the four fitted equipment close-ups. */
+const PDP11_VIEW_PRESETS = [
+  ...Object.keys(PDP11_PRESET_VIEWS),
+  ...Object.keys(PDP11_FIT_BOUNDS),
+];
 
 /** Every ASR33 camera preset, including the fitted paper view. */
 const ASR33_VIEW_PRESETS = [...Object.keys(ASR33_PRESET_VIEWS), 'paper'];
@@ -116,6 +124,93 @@ test('PDP-11 local presets resolve through the placement transform', () => {
     assert.deepEqual(pose.pos, expectedPos, `${viewId}: position`);
     assert.deepEqual(pose.target, expectedTarget, `${viewId}: target`);
   }
+});
+
+test('PDP-11 view group lists every camera preset and owns the PDP-11 dock', () => {
+  const group = VIEW_TREE.find((g) => g.id === 'pdp11');
+  assert.ok(group, 'PDP11 group missing from VIEW_TREE');
+  assert.equal(group.defaultView, 'pdp11.overview');
+  const ids = group.views.map((v) => v.id);
+  for (const preset of PDP11_VIEW_PRESETS) {
+    const id = `pdp11.${preset}` as ViewId;
+    assert.ok(ids.includes(id), `${id} missing from PDP11 group`);
+    assert.equal(VIEW_REGISTRY[id].uiDock, 'pdp11', `${id}: dock`);
+    assert.deepEqual(VIEW_REGISTRY[id].visible, ALL_DEVICE_IDS, `${id}: visible`);
+  }
+  assert.equal(ids.length, PDP11_VIEW_PRESETS.length);
+});
+
+test('PDP-11 equipment close-ups centre their device and keep it inside the frame', () => {
+  for (const preset of Object.keys(PDP11_FIT_BOUNDS) as Array<
+    keyof typeof PDP11_FIT_BOUNDS
+  >) {
+    const viewId = `pdp11.${preset}` as ViewId;
+    const bounds = PDP11_FIT_BOUNDS[preset];
+    const centre: Vec3 = [
+      (bounds.min[0] + bounds.max[0]) / 2,
+      (bounds.min[1] + bounds.max[1]) / 2,
+      (bounds.min[2] + bounds.max[2]) / 2,
+    ];
+    for (const aspect of [4 / 3, 16 / 10, 16 / 9, 21 / 9]) {
+      const pose = resolveView(viewId, { ...dockedCtx, aspect });
+      const middle = projectToNdc(pose, aspect, centre);
+      assert.ok(middle.depth > 0, `${viewId}@${aspect}: device behind the camera`);
+      assert.ok(
+        Math.abs(middle.x) < 1e-6 && Math.abs(middle.y) < 1e-6,
+        `${viewId}@${aspect}: device off centre (${middle.x}, ${middle.y})`,
+      );
+
+      let fill = 0;
+      for (const x of [bounds.min[0], bounds.max[0]]) {
+        for (const y of [bounds.min[1], bounds.max[1]]) {
+          for (const z of [bounds.min[2], bounds.max[2]]) {
+            const corner = projectToNdc(pose, aspect, [x, y, z]);
+            assert.ok(corner.depth > 0, `${viewId}@${aspect}: corner behind the camera`);
+            assert.ok(
+              Math.abs(corner.x) <= 1 && Math.abs(corner.y) <= 1,
+              `${viewId}@${aspect}: corner cut by the frame (${corner.x}, ${corner.y})`,
+            );
+            fill = Math.max(fill, Math.abs(corner.x), Math.abs(corner.y));
+          }
+        }
+      }
+      assert.ok(
+        fill >= 0.8,
+        `${viewId}@${aspect}: device fills only ${fill.toFixed(3)} of the frame`,
+      );
+    }
+  }
+});
+
+test('the left RP06 close-up is anchored on the left-hand RP06 cabinet', () => {
+  const bounds = PDP11_FIT_BOUNDS.rp06Left;
+  const leftRack = RP06_RACKS[0];
+  assert.ok(
+    leftRack.position[0] < RP06_RACKS[1].position[0],
+    'RP06_RACKS[0] must be the left cabinet',
+  );
+  // The bounds stay centred on the cabinet and wrap its whole footprint.
+  assert.ok(
+    Math.abs((bounds.min[0] + bounds.max[0]) / 2 - leftRack.position[0]) < 1e-9,
+    'X centre of the left RP06 bounds',
+  );
+  const depthCentre = (bounds.min[2] + bounds.max[2]) / 2;
+  assert.ok(
+    depthCentre >= leftRack.position[2] - RP06_FOOTPRINT.depth / 2 &&
+      depthCentre <= leftRack.position[2] + RP06_FOOTPRINT.depth / 2 + 0.05,
+    'Z centre of the left RP06 bounds',
+  );
+  assert.ok(
+    bounds.max[0] - bounds.min[0] >= RP06_FOOTPRINT.width - 1e-9,
+    'left RP06 bounds narrower than the cabinet',
+  );
+  assert.ok(
+    bounds.max[2] - bounds.min[2] >= RP06_FOOTPRINT.depth - 1e-9,
+    'left RP06 bounds shallower than the cabinet',
+  );
+  assert.ok(bounds.min[1] === 0 && bounds.max[1] >= 0.9, 'left RP06 bounds height');
+  const pose = resolveView('pdp11.rp06Left', dockedCtx);
+  assert.ok(pose.target[0] < 0, 'left RP06 camera must aim at the left cabinet');
 });
 
 test('ASR33 fixed local presets resolve through the placement transform', () => {

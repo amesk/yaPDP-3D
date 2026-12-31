@@ -2,7 +2,19 @@ import type { DeviceId, RoomBounds, Vec3 } from '../roomLayout';
 
 export type { DeviceId, RoomBounds, Vec3 };
 
-export type PDP11CameraPreset = 'overview' | 'panel' | 'tapes' | 'rl02';
+/**
+ * PDP-11/70 close-ups that are fitted to the device bounds instead of being
+ * pinned to a hand-tuned camera pose: each names a real piece of equipment of
+ * the suite (left RP06 cabinet, PTR11 paper tape, RA81 disk, RK05 disk pair).
+ */
+export type PDP11FitCameraPreset = 'rp06Left' | 'ptr11' | 'ra81' | 'rk05';
+
+export type PDP11CameraPreset =
+  | 'overview'
+  | 'panel'
+  | 'tapes'
+  | 'rl02'
+  | PDP11FitCameraPreset;
 
 export type ASR33CameraPreset = 'overview' | 'keyboard' | 'paper' | 'tape';
 
