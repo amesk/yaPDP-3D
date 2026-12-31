@@ -14,6 +14,7 @@ import {
   createTU56HeaderTexture,
 } from './panelTextures';
 import { PANEL_OUTER_H, PANEL_OUTER_W } from './panelGeometry';
+import { RP06_FOOTPRINT, RP06_RACKS } from '../scene/roomLayout';
 
 export const H960_BAY_W = 0.56;
 export const H960_HEIGHT = 1.94;
@@ -2144,15 +2145,22 @@ export function buildPDP11RackSuite(maxAniso: number, isSoftwareGl: boolean): PD
   const rp06TopCapGeo = trackGeo(new THREE.CylinderGeometry(0.178, 0.178, 0.012, 36));
   const rp06KnobGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.044, 0.030, 18));
 
-  const rp06Positions: ReadonlyArray<{ x: number; z: number; protLit: boolean }> = [
-    { x: 2.86, z: -0.18, protLit: false },
-    { x: 3.72, z: -0.18, protLit: true },
-  ];
+  // Position and yaw come from the shared room layout (the pair flanks the
+  // H960 suite, mirrored about its mid-plane); the second unit is the one with
+  // the lit write-protect lamp.
+  const rp06Units: ReadonlyArray<{ x: number; z: number; yaw: number; protLit: boolean }> =
+    RP06_RACKS.map((anchor, idx) => ({
+      x: anchor.position[0],
+      z: anchor.position[2],
+      yaw: anchor.yaw,
+      protLit: idx === 1,
+    }));
 
-  rp06Positions.forEach((cfg, idx) => {
+  rp06Units.forEach((cfg, idx) => {
     const rp = new THREE.Group();
     rp.name = `RP06_Drive_${idx}`;
     rp.position.set(cfg.x, 0, cfg.z);
+    rp.rotation.y = cfg.yaw;
     root.add(rp);
 
     // Grounded floor contact shadow decal
@@ -2161,8 +2169,8 @@ export function buildPDP11RackSuite(maxAniso: number, isSoftwareGl: boolean): PD
     sh.raycast = noopRaycast;
     rp.add(sh);
 
-    const w = 0.78;
-    const d = 0.84;
+    const w = RP06_FOOTPRINT.width;
+    const d = RP06_FOOTPRINT.depth;
 
     // Dark recessed plinth / toe-kick (y ∈ [0, 0.09])
     const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w - 0.06, 0.09, d - 0.08)), cavityMat);

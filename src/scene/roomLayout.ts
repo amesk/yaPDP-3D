@@ -243,6 +243,72 @@ export const LAYOUT: Record<DeviceId, DevicePlacement> = {
   },
 };
 
+export interface Rp06RackAnchor {
+  /** Cabinet centre in PDP-11 device space (identical to world space, see LAYOUT.pdp11). */
+  position: Vec3;
+  /** Rotation around Y; the front panel (local +Z) faces into the room. */
+  yaw: number;
+}
+
+/** Footprint of one freestanding DEC RP06 disk drive (built by rackGeometry.ts). */
+export const RP06_FOOTPRINT: DeviceFootprint = { width: 0.78, depth: 0.84 };
+
+/** Minimum service gap an RP06 cabinet keeps to a room wall plane (metres). */
+export const RP06_WALL_GAP = 0.08;
+
+/** Centre distance of the historic side-by-side RP06 pair, kept as the unit spacing. */
+export const RP06_PITCH = 0.86;
+
+/**
+ * Bay pitch of the H960 suite, mirroring H960_BAY_W / BAY_X in rackGeometry.ts.
+ * The exhibit is five bays — TE16 | TU56+RK05 | CPU+Panel | 3xRL02 | PTR11+RA81 —
+ * so they stand at -1.5, -0.5, +0.5, +1.5 and +2.5 pitches: the suite spans
+ * -1.12 .. +1.68 m in PDP-11 device space and its mid-plane, the CPU bay that
+ * carries the operator panel, sits at +0.28 m instead of the device origin.
+ */
+const H960_BAY_PITCH = 0.56;
+
+/** Mid-plane X of the five-bay H960 suite in PDP-11 device space. */
+export const PDP11_SUITE_CENTER_X = H960_BAY_PITCH / 2;
+
+/** Overall X width of the five-bay H960 suite (metres). */
+export const PDP11_SUITE_WIDTH = H960_BAY_PITCH * 5;
+
+/** Clearance between an RP06 flank and the neighbouring H960 side panel (metres). */
+export const RP06_SUITE_GAP = 0.1;
+
+/**
+ * X distance from the suite mid-plane to each RP06 centre: half the suite, the
+ * flank gap and half a cabinet, so both cabinets keep the same clearance to the
+ * suite side and the pair stays mirrored about the suite mid-plane.
+ */
+const RP06_FLANK_X = PDP11_SUITE_WIDTH / 2 + RP06_SUITE_GAP + RP06_FOOTPRINT.width / 2;
+
+/**
+ * Shared depth centre of both flanking cabinets: the pair sits on the suite
+ * depth line, recessed just behind the H960 front, which keeps the RP06 faces
+ * turned into the room next to the suite while staying clear of the LP11 paper
+ * basket (its rear reaches z = 0.28 m) and of the ASR33 (z = 0.35 m).
+ */
+const RP06_CENTER_Z = -0.3;
+
+/**
+ * The RP06 pair flanks the main PDP-11/70 suite: one cabinet on the operator's
+ * left (negative X) and one on the right (positive X), mirrored about the suite
+ * mid-plane with the same side gap, both at yaw 0 so the front panel (local +Z)
+ * faces the room (+Z, toward the room camera).
+ */
+export const RP06_RACKS: readonly Rp06RackAnchor[] = [
+  {
+    position: [PDP11_SUITE_CENTER_X - RP06_FLANK_X, 0, RP06_CENTER_Z],
+    yaw: 0,
+  },
+  {
+    position: [PDP11_SUITE_CENTER_X + RP06_FLANK_X, 0, RP06_CENTER_Z],
+    yaw: 0,
+  },
+];
+
 export function getDevicePlacement(id: DeviceId): DevicePlacement {
   return LAYOUT[id];
 }

@@ -6,12 +6,25 @@ import {
   getDeviceWorldAabb,
   getRoomCenter,
   LAYOUT,
+  PDP11_SUITE_CENTER_X,
+  PDP11_SUITE_WIDTH,
   ROOM_BOUNDS,
   ROOM_PROPS,
+  ROOM_WALLS,
+  RP06_FOOTPRINT,
+  RP06_PITCH,
+  RP06_RACKS,
+  RP06_SUITE_GAP,
+  RP06_WALL_GAP,
   transformLocalToWorld,
+  type DeviceFootprint,
   type DeviceId,
+  type DevicePlacement,
+  type RoomBounds,
+  type Vec3,
 } from '../src/scene/roomLayout';
 import { fitCameraToBounds } from '../src/scene/views/fit';
+import { BAY_X, H960_BAY_W, H960_FRONT_Z } from '../src/pdp11/rackGeometry';
 
 const devices = Object.keys(LAYOUT) as DeviceId[];
 
@@ -144,4 +157,178 @@ test('room camera stays outside every device footprint', () => {
     assert.equal(inside, false, `camera inside ${id}`);
   }
   assert.ok(center[2] < pos[2]);
+});
+
+/** World placement of one RP06 rack, lifted out of the PDP-11 device space. */
+function rp06Placement(index: number): DevicePlacement {
+  const anchor = RP06_RACKS[index];
+  return {
+    id: 'pdp11',
+    position: transformLocalToWorld(anchor.position, LAYOUT.pdp11),
+    yaw: anchor.yaw + LAYOUT.pdp11.yaw,
+    footprint: RP06_FOOTPRINT,
+    contactShadow: { ...RP06_FOOTPRINT, opacity: 0.72 },
+  };
+}
+
+function worldAabb(
+  position: Vec3,
+  yaw: number,
+  footprint: DeviceFootprint,
+): RoomBounds {
+  return getDeviceWorldAabb({
+    id: 'pdp11',
+    position,
+    yaw,
+    footprint,
+    contactShadow: { ...footprint, opacity: 0.7 },
+  });
+}
+
+test('RP06 disk drives flank the PDP-11/70 suite symmetrically, fronts facing the room', () => {
+  assert.equal(RP06_RACKS.length, 2, 'both RP06 units are placed');
+
+  // The five-bay H960 suite mid-plane is the mirror plane of the RP06 pair.
+  const suiteMidX = PDP11_SUITE_CENTER_X;
+  const suiteLeft = suiteMidX - PDP11_SUITE_WIDTH / 2;
+  const suiteRight = suiteMidX + PDP11_SUITE_WIDTH / 2;
+  // The suite numbers duplicated in the layout must keep matching the builder.
+  assert.ok(
+    Math.abs(suiteLeft - (BAY_X.te16 - H960_BAY_W / 2)) < 1e-9,
+    'suite left edge matches the TE16 bay',
+  );
+  assert.ok(
+    Math.abs(suiteRight - (BAY_X.aux + H960_BAY_W / 2)) < 1e-9,
+    'suite right edge matches the PTR11/RA81 bay',
+  );
+
+  const [left, right] = [rp06Placement(0), rp06Placement(1)];
+
+  for (const [index, rack] of [left, right].entries()) {
+    // Local +Z is the front panel and the room camera looks along -Z, so yaw 0
+    // keeps the operator face turned into the room.
+    assert.ok(Math.cos(rack.yaw) > 0.999, `rack ${index}: yaw turns the front toward +Z`);
+    assert.ok(Math.abs(Math.sin(rack.yaw)) < 1e-9, `rack ${index}: cabinet stays square to the suite`);
+    const front = transformLocalToWorld([0, 0, RP06_FOOTPRINT.depth / 2], rack);
+    assert.ok(front[2] > rack.position[2], `rack ${index}: front panel faces the room`);
+
+    const aabb = getDeviceWorldAabb(rack);
+    const wallClearance = Math.min(
+      aabb.min[0] + ROOM_WALLS.sideX,
+      ROOM_WALLS.sideX - aabb.max[0],
+      aabb.min[2] - ROOM_WALLS.backZ,
+    );
+    assert.ok(
+      wallClearance >= RP06_WALL_GAP,
+      `rack ${index}: ${wallClearance.toFixed(3)} m wall clearance is below the service gap`,
+    );
+    assert.ok(
+      aabb.min[2] >= ROOM_WALLS.backZ + ROOM_WALLS.skirtDepth,
+      `rack ${index}: back panel clears the skirting board`,
+    );
+    assert.ok(
+      aabb.min[0] >= ROOM_BOUNDS.min[0] &&
+        aabb.max[0] <= ROOM_BOUNDS.max[0] &&
+        aabb.min[2] >= ROOM_BOUNDS.min[2] &&
+        aabb.max[2] <= ROOM_BOUNDS.max[2],
+      `rack ${index}: stays inside the framed room volume`,
+    );
+  }
+
+  // Mirror symmetry about the suite mid-plane: one cabinet on each side, both
+  // the same distance away from it.
+  assert.ok(left.position[0] < suiteLeft, 'the left rack stands left of the suite');
+  assert.ok(right.position[0] > suiteRight, 'the right rack stands right of the suite');
+  assert.ok(
+    Math.abs((left.position[0] + right.position[0]) / 2 - suiteMidX) < 1e-9,
+    'the pair is mirrored about the suite mid-plane',
+  );
+  assert.ok(
+    Math.abs((suiteMidX - left.position[0]) - (right.position[0] - suiteMidX)) < 1e-9,
+    'both cabinets sit the same distance from the suite mid-plane',
+  );
+
+  // Equal side clearance expressed as the gap to the suite side panel.
+  const leftGap = suiteLeft - getDeviceWorldAabb(left).max[0];
+  const rightGap = getDeviceWorldAabb(right).min[0] - suiteRight;
+  assert.ok(Math.abs(leftGap - rightGap) < 1e-9, 'both side gaps are identical');
+  assert.ok(Math.abs(leftGap - RP06_SUITE_GAP) < 1e-9, 'side gap matches the layout constant');
+  assert.ok(leftGap > 0, 'the cabinets never touch the suite');
+  assert.ok(
+    Math.abs(
+      Math.abs(left.position[0] - right.position[0]) -
+        (PDP11_SUITE_WIDTH + 2 * RP06_SUITE_GAP + RP06_FOOTPRINT.width),
+    ) < 1e-9,
+    'the pair spans the suite plus one side gap and one cabinet per side',
+  );
+
+  // One shared depth line, recessed just behind the suite front so the pair
+  // frames the enclosure instead of blocking it.
+  assert.ok(Math.abs(left.position[2] - right.position[2]) < 1e-9, 'both units share one depth line');
+  assert.ok(
+    left.position[2] + RP06_FOOTPRINT.depth / 2 < H960_FRONT_Z,
+    'the RP06 fronts stay behind the suite front plane',
+  );
+  assert.ok(RP06_PITCH > RP06_FOOTPRINT.width, 'the two cabinets never touch each other');
+});
+
+test('RP06 disk drives flanking the suite clear the LP11, the ASR33 and every other floor-standing object', () => {
+  const blockers: Array<{ id: string; bounds: RoomBounds }> = devices.map((id) => ({
+    id,
+    bounds: getDeviceWorldAabb(LAYOUT[id]),
+  }));
+  for (const [index, chair] of ROOM_PROPS.chairs.entries()) {
+    blockers.push({
+      id: `chair-${index}`,
+      bounds: worldAabb(chair.position, chair.yaw, { width: 0.72, depth: 0.72 }),
+    });
+  }
+  for (const [index, cabinet] of ROOM_PROPS.cabinets.entries()) {
+    blockers.push({
+      id: `cabinet-${index}`,
+      bounds: worldAabb(cabinet.position, cabinet.yaw, {
+        width: cabinet.width,
+        depth: cabinet.depth,
+      }),
+    });
+  }
+  for (const [index, shelf] of ROOM_PROPS.tapeShelves.entries()) {
+    blockers.push({
+      id: `tape-shelf-${index}`,
+      bounds: worldAabb(shelf.position, shelf.yaw, {
+        width: shelf.length,
+        depth: shelf.depth,
+      }),
+    });
+  }
+
+  // The LP11 paper basket hangs behind the printer footprint, so the racks also
+  // have to keep that rear reach free, not just the printer footprint itself.
+  const LP11_REAR_REACH = 0.19;
+  const lp11 = getDeviceWorldAabb(LAYOUT.lp11);
+  const asr33 = getDeviceWorldAabb(LAYOUT.asr33);
+
+  for (let index = 0; index < RP06_RACKS.length; index += 1) {
+    const rack = getDeviceWorldAabb(rp06Placement(index));
+    for (const blocker of blockers) {
+      const overlapX =
+        Math.min(rack.max[0], blocker.bounds.max[0]) - Math.max(rack.min[0], blocker.bounds.min[0]);
+      const overlapZ =
+        Math.min(rack.max[2], blocker.bounds.max[2]) - Math.max(rack.min[2], blocker.bounds.min[2]);
+      assert.equal(
+        overlapX > 0 && overlapZ > 0,
+        false,
+        `RP06 rack ${index} overlaps ${blocker.id}`,
+      );
+    }
+
+    // Both cabinets stand behind the LP11 and the ASR33 on the depth axis.
+    const lp11Gap = lp11.min[2] - rack.max[2];
+    assert.ok(
+      lp11Gap > LP11_REAR_REACH,
+      `RP06 rack ${index}: ${lp11Gap.toFixed(3)} m behind the LP11 footprint hits the paper basket`,
+    );
+    const asr33Gap = asr33.min[2] - rack.max[2];
+    assert.ok(asr33Gap > 0, `RP06 rack ${index}: ${asr33Gap.toFixed(3)} m behind the ASR33 footprint`);
+  }
 });
