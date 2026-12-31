@@ -5,6 +5,7 @@ import { createServerFloorTexture } from '../pdp11/panelTextures';
 import { PANEL_MOUNT_POS } from '../pdp11/rackGeometry';
 import { createRoomCeiling } from './roomCeiling';
 import { createRoomContactShadows } from './roomContactShadows';
+import { createRoomFloorGrilles } from './roomFloorGrilles';
 import { createRoomProps } from './roomProps';
 import { createRoughnessNoiseTexture } from './roomSurfaceMaps';
 import { createRoomWalls } from './roomWalls';
@@ -14,6 +15,8 @@ import type { LightingMode } from './views/types';
 
 export interface RoomEnvironmentApi {
   applyLighting: (mode: LightingMode) => void;
+  /** Independently switches the ceiling fluorescent lighting on or off. */
+  setOverheadLights: (on: boolean) => void;
   setPanelDetached: (detached: boolean) => void;
   /** Shows or hides the procedural room details (blinds, chairs, cabinets, ...). */
   setRoomProps: (state: RoomPropsState) => void;
@@ -22,6 +25,8 @@ export interface RoomEnvironmentApi {
    * plane it hides, so the high overview camera still looks into an open room.
    */
   syncCeiling: (cameraY: number) => void;
+  /** Advances animated exterior details (e.g. night TV tower beacons). */
+  step: (dt: number) => void;
   /**
    * Pre-filtered PMREM environment texture owned by the room environment.
    * Read-only for other consumers (e.g. the solo studio scene): the room
@@ -40,7 +45,7 @@ export function createRoomEnvironment(
   renderer: THREE.WebGLRenderer,
   isSoftwareGl: boolean,
 ): RoomEnvironmentApi {
-  const nightBg = new THREE.Color(0x0f151e);
+  const nightBg = new THREE.Color(0x090d14);
   const studioBg = new THREE.Color(0x233040);
   scene.background = nightBg.clone();
   const fog = new THREE.FogExp2(0x0f151e, 0.055);
@@ -123,9 +128,13 @@ export function createRoomEnvironment(
   const ceiling = createRoomCeiling(maxAniso, isSoftwareGl);
   scene.add(ceiling.group, ceiling.lights);
 
+  // Tile-aligned raised-floor airflow cooling grilles in the equipment aisles.
+  const floorGrilles = createRoomFloorGrilles(maxAniso);
+  scene.add(floorGrilles.group);
+
   // Procedural room dressing: blinds, operator chairs, cabinets, extinguisher
   // and the magnetic tape shelves built on the shared ROOM_PROPS anchors.
-  const roomProps = createRoomProps();
+  const roomProps = createRoomProps(isSoftwareGl);
   scene.add(roomProps.group);
 
   // Contact shadows ground the equipment and the floor-standing props: the key
@@ -133,43 +142,57 @@ export function createRoomEnvironment(
   const contactShadows = createRoomContactShadows();
   scene.add(contactShadows.group);
 
-  const applyLighting = (mode: LightingMode) => {
-    ceiling.applyLighting(mode);
-    walls.applyLighting(mode);
-    roomProps.applyLighting(mode);
-    if (mode === 'night') {
+  let currentMode: LightingMode = 'night';
+  let overheadLightsOn = false;
+
+  const syncRoomLighting = () => {
+    ceiling.applyLighting(currentMode);
+    ceiling.setOverheadLights(overheadLightsOn);
+    walls.applyLighting(currentMode);
+    roomProps.applyLighting(currentMode);
+    if (currentMode === 'night') {
       scene.background = nightBg.clone();
       fog.color.copy(nightBg);
-      fog.density = 0.05;
-      hemi.color.setHex(0x88acd4);
-      hemi.groundColor.setHex(0x241f1c);
-      // Night Shift grade: a thin cool fill, a strong warm key and a cold rim,
-      // so every rack has a lit face and a shadow face instead of the even
-      // "whole office ceiling on" wash. The image-based fill is pulled down for
-      // the same reason: it flattens the shadow side back out.
-      hemi.intensity = 0.46;
-      keyLight.intensity = 1.85;
-      rimLight.intensity = 1.05;
-      panelSpot.intensity = 2.0;
-      if (softbox) softbox.intensity = 0.4;
-      scene.environmentIntensity = 0.55;
-      floorMat.color.setHex(0x9aa4b2);
-      renderer.toneMappingExposure = 1.06;
+      fog.density = overheadLightsOn ? 0.056 : 0.068;
+      hemi.color.setHex(overheadLightsOn ? 0x8ea0b5 : 0x648ab8);
+      hemi.groundColor.setHex(overheadLightsOn ? 0x261f1a : 0x120f0d);
+      // Night mode with overhead lights off stays deeply shadowed; switching
+      // them on adds a soft warm floor/ceiling bounce matching the lit tubes.
+      hemi.intensity = overheadLightsOn ? 0.18 : 0.1;
+      keyLight.intensity = overheadLightsOn ? 0.56 : 0.38;
+      rimLight.intensity = overheadLightsOn ? 0.22 : 0.28;
+      panelSpot.intensity = overheadLightsOn ? 0.85 : 1.15;
+      if (softbox) softbox.intensity = overheadLightsOn ? 0.12 : 0.06;
+      scene.environmentIntensity = overheadLightsOn ? 0.22 : 0.14;
+      floorMat.color.setHex(overheadLightsOn ? 0x727c8c : 0x5d6775);
+      renderer.toneMappingExposure = overheadLightsOn ? 0.88 : 0.78;
     } else {
       scene.background = studioBg.clone();
       fog.color.copy(studioBg);
-      fog.density = 0.035;
-      hemi.color.setHex(0xc8dcf4);
-      hemi.groundColor.setHex(0x52483f);
-      hemi.intensity = 1.15;
-      keyLight.intensity = 2.3;
-      rimLight.intensity = 1.25;
-      panelSpot.intensity = 0.9;
-      if (softbox) softbox.intensity = 1.25;
-      scene.environmentIntensity = 1;
-      floorMat.color.setHex(0xd4dae3);
-      renderer.toneMappingExposure = 1.12;
+      fog.density = 0.036;
+      hemi.color.setHex(0xc4daf2);
+      hemi.groundColor.setHex(0x4b433b);
+      // Visible-source day mode: let the windows and (when enabled) ceiling
+      // troffers carry the room; keep only subtle bounce and soft shadow key.
+      hemi.intensity = overheadLightsOn ? 0.18 : 0.14;
+      keyLight.intensity = overheadLightsOn ? 0.42 : 0.34;
+      rimLight.intensity = 0;
+      panelSpot.intensity = 0;
+      if (softbox) softbox.intensity = 0;
+      scene.environmentIntensity = overheadLightsOn ? 0.22 : 0.18;
+      floorMat.color.setHex(0x9aa4b2);
+      renderer.toneMappingExposure = overheadLightsOn ? 0.98 : 0.96;
     }
+  };
+
+  const applyLighting = (mode: LightingMode) => {
+    currentMode = mode;
+    syncRoomLighting();
+  };
+
+  const setOverheadLights = (on: boolean) => {
+    overheadLightsOn = on;
+    syncRoomLighting();
   };
 
   const setPanelDetached = (detached: boolean) => {
@@ -190,14 +213,19 @@ export function createRoomEnvironment(
     ceiling.syncCamera(cameraY);
   };
 
+  const step = (dt: number) => {
+    roomProps.step(dt);
+  };
+
   const dispose = () => {
     scene.remove(hemi, keyLight, rimLight, panelSpot, panelSpot.target);
     if (softbox) scene.remove(softbox);
-    scene.remove(floor, walls.group);
+    scene.remove(floor, walls.group, floorGrilles.group);
     scene.remove(ceiling.group, ceiling.lights);
     scene.remove(roomProps.group, contactShadows.group);
     walls.dispose();
     ceiling.dispose();
+    floorGrilles.dispose();
     roomProps.dispose();
     contactShadows.dispose();
 
@@ -215,9 +243,11 @@ export function createRoomEnvironment(
 
   return {
     applyLighting,
+    setOverheadLights,
     setPanelDetached,
     setRoomProps,
     syncCeiling,
+    step,
     envTexture: envTex,
     dispose,
   };

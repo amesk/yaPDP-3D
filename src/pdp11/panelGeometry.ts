@@ -71,13 +71,13 @@ export const PANEL_DEPTH_BASE = 0.040;
 const FACE_TILT_RAD = 0.0; // Strictly vertical faceplate matching the real H960 PDP-11/70 photo
 
 /**
- * Deep ruby-glass lens colors calibrated for ACESFilmicToneMapping (exposure 1.08).
- * Keeping linear emissive below ACES's highlight shoulder and lit diffuse dark ruby
- * prevents bright red from skewing into orange under warm room spotlights.
+ * Deep ruby-glass lens colors rendered without ACES roll-off so the hero panel
+ * LEDs stay jewel-bright pure crimson alongside the illuminated peripheral
+ * pushbuttons without skewing into orange under warm room spotlights.
  */
-const LAMP_OFF_HEX = 0x380c12;
-const LAMP_RED_LIT_HEX = 0x660008;
-const LAMP_RED_EMISSIVE_HEX = 0xff0022;
+const LAMP_OFF_HEX = 0x22070c;
+const LAMP_RED_LIT_HEX = 0xb80018;
+const LAMP_RED_EMISSIVE_HEX = 0xff0e26;
 
 function makeIncandescentLampMat(colorHex: number, offHex: number): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
@@ -89,6 +89,7 @@ function makeIncandescentLampMat(colorHex: number, offHex: number): THREE.MeshPh
     clearcoat: 1.0,
     clearcoatRoughness: 0.08,
     envMapIntensity: 0.85,
+    toneMapped: false,
   });
 }
 
@@ -112,10 +113,10 @@ function createLampHaloTexture(): THREE.CanvasTexture {
     size / 2,
   );
   const stops: ReadonlyArray<readonly [number, string]> = [
-    [0, 'rgba(255, 0, 24, 0.62)'],
-    [0.32, 'rgba(215, 0, 20, 0.36)'],
-    [0.62, 'rgba(150, 0, 14, 0.14)'],
-    [0.86, 'rgba(100, 0, 10, 0.03)'],
+    [0, 'rgba(255, 22, 42, 0.92)'],
+    [0.26, 'rgba(235, 0, 26, 0.62)'],
+    [0.54, 'rgba(180, 0, 18, 0.24)'],
+    [0.8, 'rgba(115, 0, 12, 0.06)'],
     [1, 'rgba(80, 0, 8, 0.0)'],
   ];
   for (const [radius, tint] of stops) gradient.addColorStop(radius, tint);
@@ -567,9 +568,9 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
   matrixDotGeo.rotateX(Math.PI / 2);
   matrixDotGeo.scale(1, 1, 0.55);
   const matrixBezelGeo = trackGeo(new THREE.TorusGeometry(0.0025, 0.00028, 8, 18));
-  const matrixHaloGeo = trackGeo(new THREE.PlaneGeometry(0.0096, 0.0096));
+  const matrixHaloGeo = trackGeo(new THREE.PlaneGeometry(0.0132, 0.0132));
 
-  const lampHaloGeo = trackGeo(new THREE.PlaneGeometry(0.0118, 0.0118));
+  const lampHaloGeo = trackGeo(new THREE.PlaneGeometry(0.0168, 0.0168));
   const lampHaloTex = trackTex(createLampHaloTexture());
   const lampHaloMat = trackMat(
     new THREE.MeshBasicMaterial({
@@ -1099,28 +1100,28 @@ export function buildPDP11FrontPanel(maxAniso: number): PDP11FrontPanelAssembly 
     for (let bit = 0; bit < 22; bit++) {
       const on = lampTestOn || (powered && ((dispAddr >>> bit) & 1) === 1);
       if (on) litCount += 1;
-      setLamp(addrLeds[bit], on, 0.80, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
+      setLamp(addrLeds[bit], on, 1.22, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     }
 
     for (let bit = 0; bit < 16; bit++) {
       const on = lampTestOn || (powered && ((dispData >>> bit) & 1) === 1);
       if (on) litCount += 1;
-      setLamp(dataLeds[bit], on, 0.80, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
+      setLamp(dataLeds[bit], on, 1.22, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     }
 
     statusLeds.forEach((mat, id) => {
       const on = lampTestOn || Boolean(stLeds[id as keyof typeof stLeds]);
       if (on) litCount += 1;
-      setLamp(mat, on, 0.78, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
+      setLamp(mat, on, 1.18, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     });
 
     // Sync round matrix indicators beside the two black pointer knobs
     addrMatrixLeds.forEach((mat, key) => {
-      setLamp(mat, lampTestOn || (powered && state.addrSelect === key), 0.80, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
+      setLamp(mat, lampTestOn || (powered && state.addrSelect === key), 1.25, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     });
 
     dataMatrixLeds.forEach((mat, key) => {
-      setLamp(mat, lampTestOn || (powered && state.dataSelect === key), 0.80, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
+      setLamp(mat, lampTestOn || (powered && state.dataSelect === key), 1.25, LAMP_RED_LIT_HEX, LAMP_OFF_HEX);
     });
 
     void litCount;

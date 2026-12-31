@@ -8,6 +8,7 @@ import type * as THREE_TYPES from 'three';
  * (same pattern as tests/ceilingGeometry.test.ts).
  */
 function installCanvasStub(): void {
+  const gradient = { addColorStop() {} };
   const context = {
     fillStyle: '',
     strokeStyle: '',
@@ -16,12 +17,17 @@ function installCanvasStub(): void {
     lineWidth: 1,
     lineCap: 'butt',
     fillRect() {},
+    clearRect() {},
     strokeRect() {},
     fillText() {},
     beginPath() {},
     moveTo() {},
     lineTo() {},
+    arc() {},
     stroke() {},
+    fill() {},
+    createLinearGradient: () => gradient,
+    createRadialGradient: () => gradient,
   };
   (globalThis as unknown as { document: unknown }).document = {
     createElement: () => ({ width: 0, height: 0, getContext: () => context }),
@@ -491,6 +497,8 @@ test('tape shelves rebuild the three-bay Night Shift library inside their anchor
     const bays = run.children.filter((child) => child.name === 'TapeShelfBay');
     assert.equal(bays.length, 3, `run ${index} must be three bays wide`);
 
+    let caseBays = 0;
+    let openReelBays = 0;
     bays.forEach((bay, bayIndex) => {
       const bayBox = anchorLocalBox(bay, anchor.position, anchor.yaw).box;
       const bayWidth = bayBox.max.x - bayBox.min.x;
@@ -502,27 +510,41 @@ test('tape shelves rebuild the three-bay Night Shift library inside their anchor
       assert.ok(bayBox.max.z - bayBox.min.z > anchor.depth - 0.04, `bay ${bayIndex} lost depth`);
 
       const cases = namedMeshes(bay, 'TapeReelCase');
-      const cobalt = cases.filter(
-        (mesh) =>
-          mesh.material instanceof THREE.MeshStandardMaterial &&
-          mesh.material.color.getHex() === 0x285d8f,
-      );
-      assert.ok(cases.length >= 20, `bay ${bayIndex} carries only ${cases.length} reel cases`);
-      assert.ok(
-        cobalt.length >= cases.length / 2,
-        `bay ${bayIndex} has ${cobalt.length}/${cases.length} cobalt reel cases`,
-      );
-      assert.ok(
-        namedMeshes(bay, 'TapeReelLabel').length >= cases.length,
-        `bay ${bayIndex} is missing printed label strips`,
-      );
-      assert.ok(namedMeshes(bay, 'TapeReelPull').length >= 6, `bay ${bayIndex} is missing every other pull`);
+      const openReels = namedMeshes(bay, 'OpenTapeReelOxide');
+      if (openReels.length > 0) {
+        openReelBays += 1;
+        const oxide = openReels[0] as THREE_TYPES.InstancedMesh;
+        const flanges = namedMeshes(bay, 'OpenTapeReelFlange')[0] as THREE_TYPES.InstancedMesh;
+        const dividers = namedMeshes(bay, 'OpenTapeReelDivider')[0] as THREE_TYPES.InstancedMesh;
+        assert.ok(oxide.count >= 50, `bay ${bayIndex} holds only ${oxide.count} open reels`);
+        assert.equal(flanges.count, oxide.count * 2, `bay ${bayIndex} needs two flanges per open reel`);
+        assert.ok(dividers.count >= oxide.count, `bay ${bayIndex} is missing wire dividers`);
+      } else {
+        caseBays += 1;
+        const cobalt = cases.filter(
+          (mesh) =>
+            mesh.material instanceof THREE.MeshStandardMaterial &&
+            mesh.material.color.getHex() === 0x285d8f,
+        );
+        assert.ok(cases.length >= 20, `bay ${bayIndex} carries only ${cases.length} reel cases`);
+        assert.ok(
+          cobalt.length >= cases.length / 2,
+          `bay ${bayIndex} has ${cobalt.length}/${cases.length} cobalt reel cases`,
+        );
+        assert.ok(
+          namedMeshes(bay, 'TapeReelLabel').length >= cases.length,
+          `bay ${bayIndex} is missing printed label strips`,
+        );
+        assert.ok(namedMeshes(bay, 'TapeReelPull').length >= 6, `bay ${bayIndex} is missing every other pull`);
+      }
       assert.equal(namedMeshes(bay, 'TapeShelfHeader').length, 1, `bay ${bayIndex} lost its header fascia`);
       assert.equal(namedMeshes(bay, 'TapeShelfNamePlate').length, 1, `bay ${bayIndex} lost its name plate`);
       assert.ok(namedMeshes(bay, 'TapeShelfBoard').length >= 4, `bay ${bayIndex} lost its shelves`);
       assert.ok(namedMeshes(bay, 'TapeShelfLip').length >= 4, `bay ${bayIndex} lost its shelf lips`);
       assert.equal(namedMeshes(bay, 'TapeShelfPlinth').length, 1, `bay ${bayIndex} lost its plinth`);
     });
+    assert.equal(caseBays, 2, `run ${index} must keep two closed reel-case bays`);
+    assert.equal(openReelBays, 1, `run ${index} must replace one bay with an open tape reel rack`);
   });
 
   // The library hugs the east wall without pushing through it.
@@ -530,6 +552,47 @@ test('tape shelves rebuild the three-bay Night Shift library inside their anchor
   const worldBox = new THREE.Box3().setFromObject(shelves);
   assert.ok(worldBox.max.x <= ROOM_WALLS.sideX + 1e-3, 'tape library pushes through the east wall');
   assert.ok(worldBox.max.y < ROOM_CEILING.level, 'tape library reaches past the ceiling');
+
+  props.dispose();
+});
+
+test('right north window shows the TV tower with raised blinds and night beacons', () => {
+  const props = createRoomProps();
+  const blinds = groupOf(props, 'blinds');
+  const windows = blinds.children.filter((child) => child.name === 'BlindsWindow');
+  assert.equal(windows.length, ROOM_PROPS.blinds.windows.length);
+
+  const leftWin = windows[0];
+  const towerWin = windows[1];
+  const leftSlats = namedMeshes(leftWin, 'BlindsSlats')[0] as THREE_TYPES.InstancedMesh;
+  const towerSlats = namedMeshes(towerWin, 'BlindsSlats')[0] as THREE_TYPES.InstancedMesh;
+  assert.ok(towerSlats.count < leftSlats.count, 'tower window blinds must be raised open');
+
+  const beaconGroup = towerWin.getObjectByName('TowerBeacons');
+  assert.ok(beaconGroup, 'right north window must include TowerBeacons');
+  assert.equal(leftWin.getObjectByName('TowerBeacons'), undefined, 'other windows must not show tower beacons');
+
+  const glass = namedMeshes(towerWin, 'WindowGlazing')[0];
+  assert.equal((glass.material as THREE_TYPES.MeshStandardMaterial).name, 'Prop_Glazing_Tower');
+
+  props.applyLighting('studio');
+  assert.equal(beaconGroup.visible, false, 'tower beacons stay off during the day');
+  for (const win of windows) {
+    assert.equal(win.getObjectByName('NightSkylineWindows')?.visible, false, 'night building windows stay off in day');
+    assert.equal(win.getObjectByName('RooftopBeacons')?.visible, false, 'rooftop beacons stay off in day');
+  }
+  props.applyLighting('night');
+  assert.equal(beaconGroup.visible, true, 'tower beacons shine at night');
+  for (const win of windows) {
+    assert.equal(win.getObjectByName('NightSkylineWindows')?.visible, true, 'night building windows glow at night');
+    assert.equal(win.getObjectByName('RooftopBeacons')?.visible, true, 'rooftop beacons glow at night');
+  }
+
+  const core = namedMeshes(towerWin, 'TowerBeaconCore')[0];
+  const mat = core.material as THREE_TYPES.MeshBasicMaterial;
+  const initialOpacity = mat.opacity;
+  props.step(1.1);
+  assert.notEqual(mat.opacity, initialOpacity, 'tower beacon intensity must pulse over time');
 
   props.dispose();
 });

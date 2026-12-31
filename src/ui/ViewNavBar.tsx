@@ -54,7 +54,7 @@ export function ViewNavBar({
               supportsTextMode &&
               onToggleTerminalText &&
               (item.id === 'vt52.keyboard' || item.id === 'vt100.keyboard');
-            const isActive = !terminalTextOpen && view === item.id;
+            const isActive = view === item.id;
 
             return (
               <Fragment key={item.id}>

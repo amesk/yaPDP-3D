@@ -46,6 +46,8 @@ export interface RoomViewportHandle {
   /** Exports every device of the room on its room placement as one GLB. */
   exportRoomGlb: () => Promise<PDP11ExportStats>;
   cancelTween: () => void;
+  /** Re-applies a view preset even when it is already the active React state. */
+  goToView: (viewId: ViewId) => void;
   pulseControlSwitch: (id: ControlSwitchId, dir: 'up' | 'down') => void;
   pulseKey: (id: string) => void;
   setKeyPressed: (id: string, pressed: boolean) => void;
@@ -86,6 +88,8 @@ interface RoomViewportProps {
   machineState: PDP11State;
   panelMode: PDP11PanelMode;
   lightingMode: LightingMode;
+  /** Independent toggle for the ceiling fluorescent lights. */
+  overheadLights: boolean;
   /** Room dock toggles for the procedural room details. */
   roomProps: RoomPropsState;
   /**
@@ -228,6 +232,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       machineState,
       panelMode,
       lightingMode,
+      overheadLights,
       roomProps,
       freeCamera,
       onControlTrigger,
@@ -249,6 +254,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     const stateRef = useRef(machineState);
     const panelModeRef = useRef(panelMode);
     const lightingRef = useRef(lightingMode);
+    const overheadLightsRef = useRef(overheadLights);
     const roomPropsRef = useRef(roomProps);
     const freeCameraRef = useRef(freeCamera);
     const viewRef = useRef(view);
@@ -267,6 +273,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     stateRef.current = machineState;
     panelModeRef.current = panelMode;
     lightingRef.current = lightingMode;
+    overheadLightsRef.current = overheadLights;
     roomPropsRef.current = roomProps;
     freeCameraRef.current = freeCamera;
     viewRef.current = view;
@@ -291,6 +298,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       setView: (viewId: ViewId) => void;
       applySceneMode: (mode: SceneMode) => void;
       applyLighting: (mode: LightingMode) => void;
+      applyOverheadLights: (on: boolean) => void;
       applyRoomProps: (state: RoomPropsState) => void;
       applyFreeCamera: (free: boolean) => void;
       applyPanelMode: (mode: PDP11PanelMode) => void;
@@ -389,6 +397,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         return api.exportRoomGlb();
       },
       cancelTween: () => apiRef.current?.cancelTween(),
+      goToView: (viewId) => apiRef.current?.setView(viewId),
       pulseControlSwitch: (id, dir) => apiRef.current?.pulseControlSwitch(id, dir),
       pulseKey: (id) => apiRef.current?.pulseKey(id),
       setKeyPressed: (id, pressed) => apiRef.current?.setKeyPressed(id, pressed),
@@ -452,6 +461,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
 
       const env = createRoomEnvironment(roomScene, renderer, isSoftwareGl);
       env.applyLighting(lightingRef.current);
+      env.setOverheadLights(overheadLightsRef.current);
       env.setRoomProps(roomPropsRef.current);
 
       // Every device lives inside one room container, so the whole computer room
@@ -906,6 +916,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
           env.applyLighting(mode);
           soloEnv.applyLighting(mode);
         },
+        applyOverheadLights: (on) => env.setOverheadLights(on),
         applyRoomProps: (state) => env.setRoomProps(state),
         // Only the three interaction flags are switched here: controls.enabled
         // belongs to the camera tween, which turns it off during a fly-over and
@@ -1095,6 +1106,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         // Ceiling hides itself whenever the camera floats above it, so the
         // doll-house room overview stays open while close views get a ceiling.
         env.syncCeiling(camera.position.y);
+        env.step(dt);
 
         renderer.render(activeScene, camera);
 
@@ -1157,6 +1169,10 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     useEffect(() => {
       apiRef.current?.applyLighting(lightingMode);
     }, [lightingMode]);
+
+    useEffect(() => {
+      apiRef.current?.applyOverheadLights(overheadLights);
+    }, [overheadLights]);
 
     useEffect(() => {
       apiRef.current?.applyRoomProps(roomProps);

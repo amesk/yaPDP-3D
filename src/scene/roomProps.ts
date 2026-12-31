@@ -17,6 +17,8 @@ export interface RoomPropsApi {
   setVisible: (state: RoomPropsState) => void;
   /** Retunes the self-lit glazing and the striped blind light for the mode. */
   applyLighting: (mode: LightingMode) => void;
+  /** Advances animated exterior details such as night tower beacons. */
+  step: (dt: number) => void;
   dispose: () => void;
 }
 
@@ -74,37 +76,51 @@ function finishMaterial(
 }
 
 /** Emissive intensities of the self-lit parts in each lighting mode. */
-const GLAZING_GLOW = { studio: 1.35, night: 0.42 } as const;
-const BLINDS_GLOW = { studio: 0.85, night: 0.28 } as const;
+const GLAZING_GLOW = { studio: 1.15, night: 0.2 } as const;
+const BLINDS_GLOW = { studio: 0.55, night: 0.085 } as const;
+
+interface TowerBeacon {
+  coreMat: THREE.MeshBasicMaterial;
+  haloMat: THREE.MeshBasicMaterial;
+  haloMesh: THREE.Mesh;
+  baseHaloScale: number;
+  kind: 'strobe' | 'pulse' | 'deck';
+  phase: number;
+  peakOpacity: number;
+}
+
+interface BlindsWindowRig {
+  group: THREE.Group;
+  windowLights: THREE.SpotLight[];
+  patchMat: THREE.MeshBasicMaterial;
+  shaftMat: THREE.MeshBasicMaterial;
+  towerGlazingMat: THREE.MeshStandardMaterial;
+  nightOverlayMeshes: THREE.Mesh[];
+  nightBeaconGroups: THREE.Group[];
+  beacons: TowerBeacon[];
+}
 
 /**
- * Horizontal venetian slats. Alternating light slat faces and dark gaps make
- * the glowing stripes that read as daylight leaking through the blinds.
+ * Horizontal venetian slat texture carrying a subtle brushed paint gradient so
+ * the 3D slats read smoothly from close range while keeping the emissive map
+ * contract used by the lighting mode tests.
  */
 function createBlindsSlatTexture(): THREE.CanvasTexture {
   const width = 64;
-  const height = 256;
+  const height = 128;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#c9ccbe';
+  ctx.fillStyle = '#d8dacd';
   ctx.fillRect(0, 0, width, height);
 
-  const slats = 16;
-  const band = height / slats;
-  for (let i = 0; i < slats; i += 1) {
-    const y = i * band;
-    // Painted slat face.
-    ctx.fillStyle = '#d8dacd';
-    ctx.fillRect(0, y, width, band * 0.72);
-    // Gap between slats: the dark stripe between two lit slats.
-    ctx.fillStyle = '#3a3d36';
-    ctx.fillRect(0, y + band * 0.72, width, band * 0.28);
-  }
-  ctx.fillStyle = 'rgba(255,255,255,0.10)';
-  ctx.fillRect(0, 0, width, 2);
+  // Subtle highlight along the front edge of each tilted slat.
+  ctx.fillStyle = 'rgba(255,252,240,0.42)';
+  ctx.fillRect(0, 0, width, height * 0.24);
+  ctx.fillStyle = 'rgba(84,92,86,0.22)';
+  ctx.fillRect(0, height * 0.78, width, height * 0.22);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -112,26 +128,70 @@ function createBlindsSlatTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Manila index card clipped to the shelf lip. */
-function createManilaLabelTexture(): THREE.CanvasTexture {
-  const size = 128;
+const STANDARD_SKYLINE: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0, 0.87, 0.14, 0.13],
+  [0.14, 0.91, 0.11, 0.09],
+  [0.25, 0.84, 0.16, 0.16],
+  [0.41, 0.89, 0.18, 0.11],
+  [0.59, 0.85, 0.12, 0.15],
+  [0.71, 0.90, 0.13, 0.10],
+  [0.84, 0.86, 0.16, 0.14],
+];
+
+const TOWER_SKYLINE: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0, 0.87, 0.12, 0.13],
+  [0.12, 0.83, 0.09, 0.17],
+  [0.21, 0.89, 0.14, 0.11],
+  [0.35, 0.85, 0.10, 0.15],
+  [0.45, 0.88, 0.13, 0.12],
+  [0.58, 0.86, 0.09, 0.14],
+  [0.67, 0.83, 0.07, 0.17],
+  [0.74, 0.865, 0.08, 0.135],
+  [0.82, 0.84, 0.09, 0.16],
+  [0.91, 0.88, 0.09, 0.12],
+];
+
+/** Shared atmospheric skyline fill matched across every window (opaque so the tower hides behind it). */
+const SKYLINE_COLOR = '#73889e';
+
+function paintWindowSkyGradient(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  if (typeof ctx.createLinearGradient === 'function') {
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, '#6a97c7');
+    grad.addColorStop(0.55, '#a8d1ef');
+    grad.addColorStop(0.84, '#e7f1fa');
+    grad.addColorStop(1, '#c8d6e4');
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = '#b6dbf5';
+  }
+  ctx.fillRect(0, 0, width, height);
+}
+
+function paintWindowHorizonHaze(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  if (typeof ctx.createLinearGradient !== 'function') return;
+  const haze = ctx.createLinearGradient(0, height * 0.64, 0, height);
+  haze.addColorStop(0, 'rgba(218, 232, 246, 0.0)');
+  haze.addColorStop(1, 'rgba(208, 224, 240, 0.24)');
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, height * 0.64, width, height * 0.36);
+}
+
+/** Procedural exterior sky & distant horizon band visible behind the blinds. */
+function createWindowSkyTexture(): THREE.CanvasTexture {
+  const width = 512;
+  const height = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#d5b674';
-  ctx.fillRect(0, 0, size, size);
+  paintWindowSkyGradient(ctx, width, height);
+  paintWindowHorizonHaze(ctx, width, height);
 
-  // Hand-written reel index lines.
-  ctx.strokeStyle = 'rgba(48, 38, 20, 0.55)';
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 4; i += 1) {
-    const y = 24 + i * 22;
-    ctx.beginPath();
-    ctx.moveTo(14, y);
-    ctx.lineTo(size - 14, y);
-    ctx.stroke();
+  ctx.fillStyle = SKYLINE_COLOR;
+  for (const [x, y, w, h] of STANDARD_SKYLINE) {
+    ctx.fillRect(x * width, y * height, w * width, h * height);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -141,69 +201,610 @@ function createManilaLabelTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Framed windows with venetian blinds on the north and west walls. The glazing
- * and the slats carry an emissive map, so the striped daylight brightens in
- * studio mode and dims at night.
+ * Transparent additive overlay texture painting tiny lit apartment/office
+ * window rectangles inside each skyline building silhouette for night mode.
  */
-export function createBlindsWindows(): THREE.Group {
+function createSkylineWindowsOverlayTexture(
+  skyline: ReadonlyArray<readonly [number, number, number, number]>,
+  seedInit: number,
+): THREE.CanvasTexture {
+  const width = 512;
+  const height = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect?.(0, 0, width, height);
+  if (typeof ctx.clearRect !== 'function') {
+    ctx.fillStyle = 'rgba(0,0,0,0)';
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  let seed = seedInit >>> 0;
+  const rand = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const palette = [
+    'rgba(255, 224, 152, 0.92)',
+    'rgba(255, 240, 198, 0.86)',
+    'rgba(255, 198, 118, 0.78)',
+    'rgba(188, 222, 255, 0.72)',
+  ];
+
+  for (const [bx, by, bw, bh] of skyline) {
+    const x0 = bx * width + 5;
+    const x1 = (bx + bw) * width - 5;
+    const y0 = by * height + 7;
+    const y1 = (by + bh) * height - 4;
+    const stepX = 8;
+    const stepY = 8;
+    for (let y = y0; y + 3 < y1; y += stepY) {
+      // Vary occupancy slightly per floor so rows feel natural.
+      const floorChance = 0.24 + rand() * 0.26;
+      for (let x = x0; x + 3 < x1; x += stepX) {
+        if (rand() > floorChance) continue;
+        const color = palette[Math.floor(rand() * palette.length)];
+        const litW = 3 + (rand() > 0.65 ? 1 : 0);
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, litW, 3.5);
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/**
+ * Exterior sky backdrop for the right north window featuring a distant
+ * Ostankino-style broadcast TV tower positioned inside the right glass pane
+ * (x = 0.72) so the center vertical mullion never splits its silhouette.
+ */
+const TOWER_UV_X = 0.72;
+
+function createWindowTowerSkyTexture(): THREE.CanvasTexture {
+  const width = 512;
+  const height = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  paintWindowSkyGradient(ctx, width, height);
+
+  // Distant TV tower drawn BEFORE the horizon haze and foreground skyline so
+  // aerial perspective softens it behind the buildings on the far horizon.
+  const cx = TOWER_UV_X * width;
+  const towerColor = 'rgba(74, 96, 122, 0.44)';
+  const latticeColor = 'rgba(74, 96, 122, 0.36)';
+  ctx.fillStyle = towerColor;
+  ctx.strokeStyle = latticeColor;
+
+  const drawTrapezoid = (yTop: number, halfTop: number, yBot: number, halfBot: number) => {
+    ctx.beginPath();
+    ctx.moveTo(cx - halfTop, yTop * height);
+    ctx.lineTo(cx + halfTop, yTop * height);
+    ctx.lineTo(cx + halfBot, yBot * height);
+    ctx.lineTo(cx - halfBot, yBot * height);
+    ctx.fill();
+  };
+
+  // Flared skirt legs and tapered shaft reaching down behind the horizon line.
+  drawTrapezoid(0.73, 0.016 * width, 0.96, 0.052 * width);
+  drawTrapezoid(0.54, 0.0115 * width, 0.73, 0.017 * width);
+  drawTrapezoid(0.36, 0.008 * width, 0.54, 0.0115 * width);
+
+  // Subtle vertical highlight on the sunlit edge of the concrete shaft.
+  ctx.fillStyle = 'rgba(218, 232, 246, 0.22)';
+  ctx.fillRect(cx - 0.0065 * width, 0.36 * height, 0.0028 * width, 0.37 * height);
+
+  ctx.fillStyle = towerColor;
+  // Main cantilevered observation deck & lower equipment collar.
+  drawTrapezoid(0.495, 0.042 * width, 0.514, 0.046 * width);
+  drawTrapezoid(0.514, 0.046 * width, 0.532, 0.02 * width);
+  ctx.fillRect(cx - 0.034 * width, 0.483 * height, 0.068 * width, 0.012 * height);
+  // Secondary upper broadcast pod.
+  drawTrapezoid(0.415, 0.024 * width, 0.431, 0.026 * width);
+  drawTrapezoid(0.431, 0.026 * width, 0.443, 0.012 * width);
+
+  // Fine upper lattice section (y = 0.265..0.36) with horizontal rings.
+  drawTrapezoid(0.265, 0.003 * width, 0.36, 0.008 * width);
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 4; i += 1) {
+    const ry = 0.28 + i * 0.022;
+    const rw = (0.0038 + i * 0.0019) * width;
+    ctx.beginPath();
+    ctx.moveTo(cx - rw * 1.4, ry * height);
+    ctx.lineTo(cx + rw * 1.4, ry * height);
+    ctx.stroke();
+  }
+
+  // Slender antenna spire rising from 0.265 up to 0.14 with tiny dipole arms.
+  drawTrapezoid(0.14, 0.0012 * width, 0.265, 0.0032 * width);
+  ctx.fillRect(cx - 0.01 * width, 0.242 * height, 0.02 * width, 0.004 * height);
+  ctx.fillRect(cx - 0.0085 * width, 0.195 * height, 0.017 * width, 0.003 * height);
+
+  paintWindowHorizonHaze(ctx, width, height);
+
+  // Match the exact skyline fill used by the other three windows so contrast stays uniform.
+  ctx.fillStyle = SKYLINE_COLOR;
+  for (const [x, y, w, h] of TOWER_SKYLINE) {
+    ctx.fillRect(x * width, y * height, w * width, h * height);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** Tiny soft radial glow sprite texture for the red aviation obstruction beacons. */
+function createBeaconGlowTexture(): THREE.CanvasTexture {
+  const size = 64;
+  const half = size / 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx && typeof ctx.createRadialGradient === 'function') {
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0.0, 'rgba(255, 220, 210, 1.0)');
+    grad.addColorStop(0.18, 'rgba(255, 68, 52, 0.92)');
+    grad.addColorStop(0.5, 'rgba(255, 28, 20, 0.28)');
+    grad.addColorStop(0.92, 'rgba(255, 16, 12, 0.0)');
+    grad.addColorStop(1.0, 'rgba(255, 16, 12, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  } else if (ctx) {
+    ctx.fillStyle = '#ff3828';
+    ctx.fillRect(half - 8, half - 8, 16, 16);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/**
+ * Soft perspective-feathered slatted light patch cast onto the raised floor in
+ * front of each window, broken down the center by the window mullion.
+ */
+function createWindowFloorProjectionTexture(): THREE.CanvasTexture {
+  const width = 256;
+  const height = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect?.(0, 0, width, height);
+  if (typeof ctx.clearRect !== 'function') {
+    ctx.fillStyle = 'rgba(0,0,0,0)';
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  const slats = 14;
+  const band = (height * 0.82) / slats;
+  for (let i = 0; i < slats; i += 1) {
+    const t = i / slats;
+    const y = 18 + i * band;
+    // Fade smoothly as the light travels further into the room.
+    const alpha = Math.max(0, 0.55 * (1 - t * 0.78));
+    ctx.fillStyle = `rgba(218, 236, 255, ${alpha.toFixed(3)})`;
+    // Left pane stripe
+    ctx.fillRect(28, y, width / 2 - 36, band * 0.54);
+    // Right pane stripe
+    ctx.fillRect(width / 2 + 8, y, width / 2 - 36, band * 0.54);
+  }
+
+  // Open bottom strip under the blinds casts a wider soft pool closest to the window.
+  if (typeof ctx.createLinearGradient === 'function') {
+    const pool = ctx.createLinearGradient(0, 0, 0, height * 0.42);
+    pool.addColorStop(0, 'rgba(225, 240, 255, 0.42)');
+    pool.addColorStop(1, 'rgba(225, 240, 255, 0)');
+    ctx.fillStyle = pool;
+    ctx.fillRect(22, 6, width - 44, height * 0.4);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** Soft translucent haze sheet showing daylight/moonlight entering through the blinds. */
+function createWindowShaftTexture(): THREE.CanvasTexture {
+  const width = 128;
+  const height = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  if (typeof ctx.createLinearGradient === 'function') {
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, 'rgba(220, 238, 255, 0.45)');
+    grad.addColorStop(0.55, 'rgba(195, 224, 255, 0.16)');
+    grad.addColorStop(1, 'rgba(180, 215, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+  } else {
+    ctx.fillStyle = 'rgba(210, 232, 255, 0.25)';
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  // Subtle vertical streaks matching the blind louver gaps.
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  for (let i = 0; i < 6; i += 1) {
+    ctx.fillRect(10 + i * 20, 0, 4, height * 0.72);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/**
+ * Architectural computer-room windows with deep recessed aluminum casings,
+ * protruding sills, structural mullions, sky/night gradient glazing, 3D tilted
+ * venetian blind slats, lift cords and real inward-angled window SpotLights
+ * plus soft slatted light projections onto the raised floor.
+ */
+function buildBlindsWindowsRig(isSoftwareGl: boolean): BlindsWindowRig {
   const group = new THREE.Group();
   group.name = ROOM_PROP_GROUP_NAMES.blinds;
 
   const slatTex = createBlindsSlatTexture();
-  const frameMat = new THREE.MeshStandardMaterial({
-    name: 'Prop_Window_Frame',
-    color: EQUIPMENT_GRAY,
-    roughness: 0.55,
-    metalness: 0.25,
+  const skyTex = createWindowSkyTexture();
+  const towerSkyTex = createWindowTowerSkyTexture();
+  const standardWindowsTex = createSkylineWindowsOverlayTexture(STANDARD_SKYLINE, 104729);
+  const towerWindowsTex = createSkylineWindowsOverlayTexture(TOWER_SKYLINE, 224737);
+  const beaconGlowTex = createBeaconGlowTexture();
+  const floorPatchTex = createWindowFloorProjectionTexture();
+  const shaftTex = createWindowShaftTexture();
+
+  const standardWindowsMat = new THREE.MeshBasicMaterial({
+    name: 'Prop_Skyline_Windows_Night',
+    map: standardWindowsTex,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
+  const towerWindowsMat = new THREE.MeshBasicMaterial({
+    name: 'Prop_Skyline_Windows_Tower_Night',
+    map: towerWindowsTex,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const frameMat = finishMaterial('Prop_Window_Frame', 0x5c636b, 0.42, 0.55);
+  const sillMat = finishMaterial('Prop_Window_Sill', 0x7c848c, 0.36, 0.52);
+  const headrailMat = finishMaterial('Prop_Window_Headrail', 0xa6aaa0, 0.42, 0.38);
+  const cordMat = finishMaterial('Prop_Window_Cord', 0xd8d8cc, 0.75, 0);
   const glazingMat = new THREE.MeshStandardMaterial({
     name: 'Prop_Glazing_North',
+    map: skyTex,
+    emissiveMap: skyTex,
     color: GLAZING_NORTH,
     emissive: new THREE.Color(GLAZING_NORTH),
     emissiveIntensity: GLAZING_GLOW.studio,
-    roughness: 0.33,
-    metalness: 0,
+    roughness: 0.28,
+    metalness: 0.04,
+  });
+  const towerGlazingMat = new THREE.MeshStandardMaterial({
+    name: 'Prop_Glazing_Tower',
+    map: towerSkyTex,
+    emissiveMap: towerSkyTex,
+    color: GLAZING_NORTH,
+    emissive: new THREE.Color(GLAZING_NORTH),
+    emissiveIntensity: GLAZING_GLOW.studio,
+    roughness: 0.28,
+    metalness: 0.04,
   });
   const slatMat = new THREE.MeshStandardMaterial({
     name: 'Prop_Venetian_Linen',
     map: slatTex,
     emissiveMap: slatTex,
+    color: VENETIAN_LINEN,
     emissive: new THREE.Color(0xfff2d0),
     emissiveIntensity: BLINDS_GLOW.studio,
-    roughness: 0.45,
-    metalness: 0.31,
+    roughness: 0.42,
+    metalness: 0.25,
+  });
+  const patchMat = new THREE.MeshBasicMaterial({
+    name: 'Prop_Window_FloorPatch',
+    map: floorPatchTex,
+    color: new THREE.Color(0xcce6ff),
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const shaftMat = new THREE.MeshBasicMaterial({
+    name: 'Prop_Window_LightShaft',
+    map: shaftTex,
+    color: new THREE.Color(0xc2e2ff),
+    transparent: true,
+    opacity: 0.09,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
   });
 
-  for (const win of ROOM_PROPS.blinds.windows) {
+  const windowLights: THREE.SpotLight[] = [];
+  const nightOverlayMeshes: THREE.Mesh[] = [];
+  const nightBeaconGroups: THREE.Group[] = [];
+  const beacons: TowerBeacon[] = [];
+  const noopRaycast = () => {};
+  const sharedCoreGeo = new THREE.CircleGeometry(0.0085, 10);
+  const sharedRoofCoreGeo = new THREE.CircleGeometry(0.006, 8);
+  const sharedHaloGeo = new THREE.PlaneGeometry(0.11, 0.11);
+
+  type BeaconSpec = {
+    u: number;
+    v: number;
+    color: number;
+    haloScale: number;
+    kind: TowerBeacon['kind'];
+    phase: number;
+    peakOpacity: number;
+    small?: boolean;
+  };
+  const appendBeacons = (target: THREE.Group, w: number, h: number, specs: ReadonlyArray<BeaconSpec>) => {
+    for (const spec of specs) {
+      const bx = (spec.u - 0.5) * w;
+      const by = (0.5 - spec.v) * h;
+      const coreMat = new THREE.MeshBasicMaterial({
+        name: spec.small ? 'Prop_RoofBeacon_Core' : 'Prop_TowerBeacon_Core',
+        color: spec.color,
+        transparent: true,
+        opacity: spec.peakOpacity,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const haloMat = new THREE.MeshBasicMaterial({
+        name: spec.small ? 'Prop_RoofBeacon_Halo' : 'Prop_TowerBeacon_Halo',
+        map: beaconGlowTex,
+        color: spec.color,
+        transparent: true,
+        opacity: spec.peakOpacity * 0.72,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const coreMesh = new THREE.Mesh(spec.small ? sharedRoofCoreGeo : sharedCoreGeo, coreMat);
+      coreMesh.name = spec.small ? 'RoofBeaconCore' : 'TowerBeaconCore';
+      coreMesh.position.set(bx, by, 0.013);
+      coreMesh.raycast = noopRaycast;
+      const haloMesh = new THREE.Mesh(sharedHaloGeo, haloMat);
+      haloMesh.name = spec.small ? 'RoofBeaconHalo' : 'TowerBeaconHalo';
+      haloMesh.position.set(bx, by, 0.014);
+      haloMesh.scale.setScalar(spec.haloScale);
+      haloMesh.renderOrder = 3;
+      haloMesh.raycast = noopRaycast;
+      target.add(coreMesh, haloMesh);
+      beacons.push({
+        coreMat,
+        haloMat,
+        haloMesh,
+        baseHaloScale: spec.haloScale,
+        kind: spec.kind,
+        phase: spec.phase,
+        peakOpacity: spec.peakOpacity,
+      });
+    }
+  };
+
+  for (let winIndex = 0; winIndex < ROOM_PROPS.blinds.windows.length; winIndex += 1) {
+    const win = ROOM_PROPS.blinds.windows[winIndex];
+    const isTowerWindow = winIndex === 1;
     const unit = new THREE.Group();
     unit.name = 'BlindsWindow';
     unit.position.set(win.center[0], win.center[1], win.center[2]);
     unit.rotation.y = win.yaw;
 
-    // Local +Z faces into the room: frame, glazing, then the blind slats.
-    const frame = new THREE.Mesh(
-      new THREE.BoxGeometry(win.width + 0.12, win.height + 0.12, 0.05),
+    const w = win.width;
+    const h = win.height;
+    const frameThick = 0.068;
+    const frameDepth = 0.1;
+
+    // 4-bar recessed perimeter aluminum casing around the glazed opening.
+    const topBar = new THREE.Mesh(
+      new THREE.BoxGeometry(w + frameThick * 2, frameThick, frameDepth),
       frameMat,
     );
-    frame.name = 'WindowFrame';
-    unit.add(frame);
+    topBar.name = 'WindowFrameTop';
+    topBar.position.set(0, h / 2 + frameThick / 2, frameDepth / 2 - 0.02);
+    const botBar = new THREE.Mesh(
+      new THREE.BoxGeometry(w + frameThick * 2, frameThick, frameDepth),
+      frameMat,
+    );
+    botBar.name = 'WindowFrameBottom';
+    botBar.position.set(0, -h / 2 - frameThick / 2, frameDepth / 2 - 0.02);
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(frameThick, h, frameDepth), frameMat);
+    leftBar.name = 'WindowFrameLeft';
+    leftBar.position.set(-w / 2 - frameThick / 2, 0, frameDepth / 2 - 0.02);
+    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(frameThick, h, frameDepth), frameMat);
+    rightBar.name = 'WindowFrameRight';
+    rightBar.position.set(w / 2 + frameThick / 2, 0, frameDepth / 2 - 0.02);
+    unit.add(topBar, botBar, leftBar, rightBar);
 
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(win.width, win.height), glazingMat);
+    // Protruding beveled bottom sill ledge.
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.032, 0.15), sillMat);
+    sill.name = 'WindowSill';
+    sill.position.set(0, -h / 2 - frameThick - 0.012, 0.062);
+    unit.add(sill);
+
+    // Recessed exterior sky/night glazing pane (right north window shows the TV tower).
+    const glass = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      isTowerWindow ? towerGlazingMat : glazingMat,
+    );
     glass.name = 'WindowGlazing';
-    glass.position.z = 0.03;
+    glass.position.z = 0.008;
     unit.add(glass);
 
-    // Blinds are lowered over the upper 82 % of the light, leaving a strip of glazing.
-    const slatHeight = win.height * 0.82;
-    const slats = new THREE.Mesh(new THREE.PlaneGeometry(win.width, slatHeight), slatMat);
+    // Night-only glowing building window rectangles laid over the skyline silhouettes.
+    const nightWindows = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      isTowerWindow ? towerWindowsMat : standardWindowsMat,
+    );
+    nightWindows.name = 'NightSkylineWindows';
+    nightWindows.position.z = 0.01;
+    nightWindows.renderOrder = 2;
+    nightWindows.raycast = noopRaycast;
+    unit.add(nightWindows);
+    nightOverlayMeshes.push(nightWindows);
+
+    // Subtle red rooftop aviation warning beacons on the tallest buildings in every window.
+    const rooftopGroup = new THREE.Group();
+    rooftopGroup.name = 'RooftopBeacons';
+    const phaseBase = winIndex * 1.45;
+    const roofSpecs: ReadonlyArray<BeaconSpec> = isTowerWindow
+      ? [
+          { u: 0.165, v: 0.822, color: 0xff2f20, haloScale: 0.42, kind: 'pulse', phase: phaseBase + 0.3, peakOpacity: 0.56, small: true },
+          { u: 0.4, v: 0.842, color: 0xff3424, haloScale: 0.36, kind: 'deck', phase: phaseBase + 1.1, peakOpacity: 0.48, small: true },
+          { u: 0.865, v: 0.832, color: 0xff2f20, haloScale: 0.42, kind: 'pulse', phase: phaseBase + 2.2, peakOpacity: 0.54, small: true },
+        ]
+      : [
+          { u: 0.33, v: 0.832, color: 0xff3222, haloScale: 0.42, kind: 'pulse', phase: phaseBase + 0.2, peakOpacity: 0.52, small: true },
+          { u: 0.65, v: 0.842, color: 0xff3626, haloScale: 0.36, kind: 'deck', phase: phaseBase + 1.5, peakOpacity: 0.46, small: true },
+          { u: 0.9, v: 0.852, color: 0xff3222, haloScale: 0.38, kind: 'pulse', phase: phaseBase + 2.7, peakOpacity: 0.48, small: true },
+        ];
+    appendBeacons(rooftopGroup, w, h, roofSpecs);
+    unit.add(rooftopGroup);
+    nightBeaconGroups.push(rooftopGroup);
+
+    // Night-time blinking aviation obstruction beacons mounted over the tower silhouette.
+    if (isTowerWindow) {
+      const towerBeaconGroup = new THREE.Group();
+      towerBeaconGroup.name = 'TowerBeacons';
+      const towerSpecs: ReadonlyArray<BeaconSpec> = [
+        // Apex bright aviation red strobe.
+        { u: TOWER_UV_X, v: 0.14, color: 0xff281c, haloScale: 1.25, kind: 'strobe', phase: 0.0, peakOpacity: 0.98 },
+        // Upper mast warning beacon, offset phase.
+        { u: TOWER_UV_X, v: 0.25, color: 0xff3022, haloScale: 0.85, kind: 'pulse', phase: 1.35, peakOpacity: 0.82 },
+        // Upper pod side obstruction pair.
+        { u: TOWER_UV_X - 0.026, v: 0.422, color: 0xff3624, haloScale: 0.56, kind: 'pulse', phase: 2.6, peakOpacity: 0.68 },
+        { u: TOWER_UV_X + 0.026, v: 0.422, color: 0xff3624, haloScale: 0.56, kind: 'pulse', phase: 2.6, peakOpacity: 0.68 },
+        // Main observation deck perimeter lights (subtle steady-warm breathing glow).
+        { u: TOWER_UV_X - 0.044, v: 0.506, color: 0xff4c28, haloScale: 0.52, kind: 'deck', phase: 0.4, peakOpacity: 0.62 },
+        { u: TOWER_UV_X, v: 0.506, color: 0xff9a52, haloScale: 0.66, kind: 'deck', phase: 0.9, peakOpacity: 0.58 },
+        { u: TOWER_UV_X + 0.044, v: 0.506, color: 0xff4c28, haloScale: 0.52, kind: 'deck', phase: 1.4, peakOpacity: 0.62 },
+      ];
+      appendBeacons(towerBeaconGroup, w, h, towerSpecs);
+      unit.add(towerBeaconGroup);
+      nightBeaconGroups.push(towerBeaconGroup);
+    }
+
+    // Structural center vertical mullion and upper horizontal transom bar.
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.038, h, 0.044), frameMat);
+    mullion.name = 'WindowMullion';
+    mullion.position.set(0, 0, 0.026);
+    const transom = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, 0.036), frameMat);
+    transom.name = 'WindowTransom';
+    transom.position.set(0, h * 0.18, 0.024);
+    unit.add(mullion, transom);
+
+    // Top venetian blind headrail box seated inside the upper reveal.
+    const headrail = new THREE.Mesh(new THREE.BoxGeometry(w - 0.01, 0.052, 0.068), headrailMat);
+    headrail.name = 'BlindsHeadrail';
+    headrail.position.set(0, h / 2 - 0.026, 0.058);
+    unit.add(headrail);
+
+    // Real 3D tilted horizontal venetian blind slats. The tower window blinds
+    // are partially raised and tilted flatter so the mast and beacons stay readable.
+    const slatCount = isTowerWindow ? 13 : 24;
+    const slatSpan = isTowerWindow ? h * 0.4 : h * 0.78;
+    const slatTilt = isTowerWindow ? 0.14 : 0.38;
+    const slatGeo = new THREE.BoxGeometry(w - 0.02, 0.005, 0.048);
+    const slats = new THREE.InstancedMesh(slatGeo, slatMat, slatCount);
     slats.name = 'BlindsSlats';
-    slats.position.set(0, (win.height - slatHeight) / 2, 0.045);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < slatCount; i += 1) {
+      const t = i / Math.max(1, slatCount - 1);
+      dummy.position.set(0, h / 2 - 0.072 - t * slatSpan, 0.06);
+      dummy.rotation.set(slatTilt, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      slats.setMatrixAt(i, dummy.matrix);
+    }
+    slats.instanceMatrix.needsUpdate = true;
+    slats.computeBoundingBox();
+    slats.computeBoundingSphere();
     unit.add(slats);
+
+    // Weighted bottom blind rail and three vertical braided lift cords.
+    const bottomRailY = h / 2 - 0.072 - slatSpan - 0.022;
+    const bottomRail = new THREE.Mesh(new THREE.BoxGeometry(w - 0.015, 0.022, 0.05), headrailMat);
+    bottomRail.name = 'BlindsBottomRail';
+    bottomRail.position.set(0, bottomRailY, 0.06);
+    unit.add(bottomRail);
+
+    const cordGeo = new THREE.CylinderGeometry(0.0025, 0.0025, h / 2 - 0.04 - bottomRailY, 6);
+    for (const cx of [-w * 0.36, 0, w * 0.36]) {
+      const cord = new THREE.Mesh(cordGeo, cordMat);
+      cord.name = 'BlindsCord';
+      cord.position.set(cx, (h / 2 - 0.04 + bottomRailY) / 2, 0.078);
+      unit.add(cord);
+    }
+
+    // Soft slatted daylight / moonlight patch projected onto the raised floor.
+    const patch = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.15, 2.55), patchMat);
+    patch.name = 'WindowFloorProjection';
+    patch.rotation.x = -Math.PI / 2;
+    patch.position.set(0, -win.center[1] + 0.003, 1.55);
+    patch.renderOrder = 1;
+    patch.raycast = noopRaycast;
+    unit.add(patch);
+
+    // Subtle angled atmospheric light shaft fading from the window pane downward.
+    const shaft = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.96, 1.95), shaftMat);
+    shaft.name = 'WindowLightShaft';
+    shaft.rotation.x = -0.68;
+    shaft.position.set(0, -0.42, 0.85);
+    shaft.renderOrder = 2;
+    shaft.raycast = noopRaycast;
+    unit.add(shaft);
+
+    // Real directional SpotLight shining inward across the floor and equipment.
+    if (!isSoftwareGl) {
+      const spot = new THREE.SpotLight(0xd4ebff, 3.2, 8.8, Math.PI / 3.9, 0.78, 1.35);
+      spot.name = 'WindowDaylightSpot';
+      spot.position.set(0, 0.08, 0.16);
+      spot.target.position.set(0, -win.center[1] + 0.05, 3.15);
+      unit.add(spot, spot.target);
+      windowLights.push(spot);
+    }
 
     group.add(unit);
   }
 
-  return group;
+  return {
+    group,
+    windowLights,
+    patchMat,
+    shaftMat,
+    towerGlazingMat,
+    nightOverlayMeshes,
+    nightBeaconGroups,
+    beacons,
+  };
+}
+
+/**
+ * Framed windows with venetian blinds on the north and west walls. Preserved
+ * exported builder used directly by standalone callers.
+ */
+export function createBlindsWindows(): THREE.Group {
+  return buildBlindsWindowsRig(true).group;
 }
 
 /**
@@ -657,7 +1258,134 @@ export function createCabinets(): THREE.Group {
   return group;
 }
 
-/** Red-oxide fire extinguisher on its bracket on the north wall. */
+/** Manila index card clipped to the shelf lip. */
+function createManilaLabelTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#d5b674';
+  ctx.fillRect(0, 0, size, size);
+
+  // Hand-written reel index lines.
+  ctx.strokeStyle = 'rgba(48, 38, 20, 0.55)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 4; i += 1) {
+    const y = 24 + i * 22;
+    ctx.beginPath();
+    ctx.moveTo(14, y);
+    ctx.lineTo(size - 14, y);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** Printed front instruction & inspection label wrapped around the fire extinguisher. */
+function createExtinguisherLabelTexture(): THREE.CanvasTexture {
+  const width = 512;
+  const height = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  // White vinyl placard with black industrial header & safety borders.
+  ctx.fillStyle = '#f2f0e8';
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#181a1d';
+  ctx.fillRect(0, 0, width, 54);
+  ctx.fillStyle = '#c83424';
+  ctx.fillRect(0, 54, width, 16);
+
+  // Bold header lettering.
+  ctx.fillStyle = '#f5f2e6';
+  ctx.font = 'bold 28px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('DRY CHEMICAL  •  ABC', width / 2, 37);
+
+  // Three class pictogram squares (A, B, C).
+  const labels = ['A', 'B', 'C'];
+  const colors = ['#2b7a3d', '#c63128', '#2258a2'];
+  for (let i = 0; i < 3; i += 1) {
+    const bx = 92 + i * 124;
+    ctx.fillStyle = colors[i];
+    ctx.fillRect(bx, 86, 80, 64);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.fillText(labels[i], bx + 40, 130);
+  }
+
+  // Simulated operating instruction bars (PASS sequence).
+  ctx.fillStyle = '#25292e';
+  for (let i = 0; i < 4; i += 1) {
+    ctx.fillRect(58, 174 + i * 16, i === 3 ? 250 : 396, 7);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** Circular pressure-gauge dial texture showing green charged arc and indicator needle. */
+function createPressureGaugeTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const cx = size / 2;
+  const cy = size / 2;
+
+  ctx.fillStyle = '#f0ede2';
+  ctx.fillRect(0, 0, size, size);
+
+  if (typeof ctx.arc === 'function') {
+    // Red empty/overcharge outer sectors and green charged center sector.
+    ctx.lineWidth = 14;
+    ctx.strokeStyle = '#c83424';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 42, Math.PI * 0.78, Math.PI * 1.32);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#248f44';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 42, Math.PI * 1.32, Math.PI * 1.68);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#c83424';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 42, Math.PI * 1.68, Math.PI * 2.22);
+    ctx.stroke();
+  }
+
+  // Needle pointing straight up into the charged zone.
+  ctx.strokeStyle = '#18181a';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + 8);
+  ctx.lineTo(cx + 2, cy - 36);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/**
+ * Detailed ABC dry-chemical fire extinguisher on a twin-strap steel wall
+ * bracket against the north wall: LatheGeometry domed tank with rolled base
+ * skirt, printed instruction label, brass valve assembly with pressure gauge,
+ * forged carry & squeeze levers, pull pin, curved rubber hose with retaining
+ * strap and flared conical discharge horn.
+ */
 export function createExtinguisher(): THREE.Group {
   const group = new THREE.Group();
   group.name = ROOM_PROP_GROUP_NAMES.extinguisher;
@@ -665,14 +1393,27 @@ export function createExtinguisher(): THREE.Group {
   const enamelMat = new THREE.MeshStandardMaterial({
     name: 'Prop_Extinguisher_RedOxide',
     color: RED_OXIDE_ENAMEL,
-    roughness: 0.38,
+    roughness: 0.28,
+    metalness: 0.14,
+  });
+  const labelMat = new THREE.MeshStandardMaterial({
+    name: 'Prop_Extinguisher_Label',
+    map: createExtinguisherLabelTexture(),
+    color: 0xffffff,
+    roughness: 0.48,
     metalness: 0,
   });
-  const metalMat = new THREE.MeshStandardMaterial({
-    name: 'Prop_Extinguisher_Trim',
-    color: EQUIPMENT_GRAY,
-    roughness: 0.34,
-    metalness: 0.5,
+  const brassMat = finishMaterial('Prop_Extinguisher_Brass', 0xc8a44e, 0.28, 0.85);
+  const chromeMat = finishMaterial('Prop_Extinguisher_Chrome', BRIGHT_NICKEL, 0.2, 0.9);
+  const rubberMat = finishMaterial('Prop_Extinguisher_Rubber', VULCANIZED_RUBBER, 0.72, 0.04);
+  const bracketMat = finishMaterial('Prop_Extinguisher_Bracket', GRAPHITE_POLYMER, 0.44, 0.55);
+  const pinMat = finishMaterial('Prop_Extinguisher_Pin', OCHRE_ENAMEL, 0.36, 0.35);
+  const gaugeFaceMat = new THREE.MeshStandardMaterial({
+    name: 'Prop_Extinguisher_Gauge',
+    map: createPressureGaugeTexture(),
+    color: 0xffffff,
+    roughness: 0.25,
+    metalness: 0.05,
   });
 
   const anchor = ROOM_PROPS.extinguisher;
@@ -681,31 +1422,163 @@ export function createExtinguisher(): THREE.Group {
   unit.position.set(anchor.position[0], anchor.position[1], anchor.position[2]);
   unit.rotation.y = anchor.yaw;
 
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.46, 14), enamelMat);
+  // Seamless domed steel cylinder with rolled bottom skirt via LatheGeometry.
+  const r = 0.082;
+  const profile: THREE.Vector2[] = [
+    new THREE.Vector2(0.0, 0.53),
+    new THREE.Vector2(0.068, 0.53),
+    new THREE.Vector2(0.078, 0.505),
+    new THREE.Vector2(r, 0.505),
+    new THREE.Vector2(r, 0.905),
+    new THREE.Vector2(r * 0.97, 0.938),
+    new THREE.Vector2(r * 0.86, 0.968),
+    new THREE.Vector2(r * 0.65, 0.992),
+    new THREE.Vector2(0.036, 1.006),
+    new THREE.Vector2(0.028, 1.015),
+    new THREE.Vector2(0.0, 1.015),
+  ];
+  const body = new THREE.Mesh(new THREE.LatheGeometry(profile, 28), enamelMat);
   body.name = 'ExtinguisherBody';
-  body.position.y = 0.78;
   unit.add(body);
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.1, 10), metalMat);
-  neck.name = 'ExtinguisherNeck';
-  neck.position.y = 1.06;
-  unit.add(neck);
+  // Curved safety instruction label wrapped over the front 190° of the cylinder.
+  const labelGeo = new THREE.CylinderGeometry(
+    r + 0.0012,
+    r + 0.0012,
+    0.22,
+    24,
+    1,
+    true,
+    -Math.PI * 0.52,
+    Math.PI * 1.04,
+  );
+  const label = new THREE.Mesh(labelGeo, labelMat);
+  label.name = 'ExtinguisherLabel';
+  label.position.set(0, 0.74, 0);
+  unit.add(label);
 
-  const valve = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.045, 0.055), metalMat);
-  valve.name = 'ExtinguisherValve';
-  valve.position.set(0, 1.13, 0.01);
-  unit.add(valve);
+  // Brass collar hex nut and vertical valve stem block.
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.034, 0.028, 6), brassMat);
+  collar.name = 'ExtinguisherCollar';
+  collar.position.set(0, 1.028, 0);
+  unit.add(collar);
 
-  const lever = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 0.03), metalMat);
-  lever.name = 'ExtinguisherLever';
-  lever.position.set(0.02, 1.17, 0);
-  unit.add(lever);
+  const valveBody = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.024, 0.075, 12), brassMat);
+  valveBody.name = 'ExtinguisherValve';
+  valveBody.position.set(0, 1.072, 0);
+  unit.add(valveBody);
 
-  // Wall bracket holds the cylinder against the north wall plane.
-  const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.05), metalMat);
-  bracket.name = 'ExtinguisherBracket';
-  bracket.position.set(0, 0.94, -0.12);
-  unit.add(bracket);
+  // Brass hose outlet boss pointing left (-X).
+  const outlet = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.042, 10), brassMat);
+  outlet.name = 'ExtinguisherOutlet';
+  outlet.rotation.z = Math.PI / 2;
+  outlet.position.set(-0.032, 1.068, 0);
+  unit.add(outlet);
+
+  // Front circular pressure gauge bezel + dial face (+Z).
+  const gaugeBezel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.018, 16), brassMat);
+  gaugeBezel.name = 'ExtinguisherGaugeBezel';
+  gaugeBezel.rotation.x = Math.PI / 2;
+  gaugeBezel.position.set(0, 1.072, 0.028);
+  unit.add(gaugeBezel);
+
+  const gaugeFace = new THREE.Mesh(new THREE.CircleGeometry(0.018, 16), gaugeFaceMat);
+  gaugeFace.name = 'ExtinguisherGaugeFace';
+  gaugeFace.position.set(0, 1.072, 0.038);
+  unit.add(gaugeFace);
+
+  // Lower fixed carry handle and upper hinged squeeze trigger lever.
+  const lowerHandle = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.016, 0.024), bracketMat);
+  lowerHandle.name = 'ExtinguisherCarryHandle';
+  lowerHandle.position.set(0.068, 1.1, 0);
+  lowerHandle.rotation.z = -0.14;
+  unit.add(lowerHandle);
+
+  const upperLever = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.014, 0.026), enamelMat);
+  upperLever.name = 'ExtinguisherLever';
+  upperLever.position.set(0.064, 1.152, 0);
+  upperLever.rotation.z = 0.24;
+  unit.add(upperLever);
+
+  // Steel pivot & yellow pull safety ring.
+  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.056, 8), chromeMat);
+  pin.name = 'ExtinguisherSafetyPin';
+  pin.rotation.x = Math.PI / 2;
+  pin.position.set(0.018, 1.124, 0.004);
+  unit.add(pin);
+
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.0035, 8, 18), pinMat);
+  ring.name = 'ExtinguisherPullRing';
+  ring.position.set(0.018, 1.124, 0.044);
+  ring.rotation.y = Math.PI / 6;
+  unit.add(ring);
+
+  // Curved black rubber discharge hose looping down the -X side to a flared nozzle horn.
+  const hoseCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.048, 1.068, 0.0),
+    new THREE.Vector3(-0.105, 1.015, 0.018),
+    new THREE.Vector3(-0.118, 0.87, 0.026),
+    new THREE.Vector3(-0.112, 0.71, 0.02),
+    new THREE.Vector3(-0.106, 0.59, 0.026),
+  ]);
+  const hose = new THREE.Mesh(new THREE.TubeGeometry(hoseCurve, 22, 0.0115, 10, false), rubberMat);
+  hose.name = 'ExtinguisherHose';
+  unit.add(hose);
+
+  // Flared conical nozzle horn tucked inside the lower hose clip.
+  const hornProfile: THREE.Vector2[] = [
+    new THREE.Vector2(0.013, 0.0),
+    new THREE.Vector2(0.015, 0.03),
+    new THREE.Vector2(0.024, 0.075),
+    new THREE.Vector2(0.029, 0.115),
+    new THREE.Vector2(0.025, 0.115),
+    new THREE.Vector2(0.011, 0.005),
+  ];
+  const nozzle = new THREE.Mesh(new THREE.LatheGeometry(hornProfile, 16), rubberMat);
+  nozzle.name = 'ExtinguisherNozzle';
+  nozzle.position.set(-0.106, 0.595, 0.026);
+  nozzle.rotation.z = Math.PI;
+  unit.add(nozzle);
+
+  // Lower black retaining clip band holding the nozzle snug against the cylinder.
+  const clipBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(r + 0.003, r + 0.003, 0.022, 24, 1, true),
+    rubberMat,
+  );
+  clipBand.name = 'ExtinguisherHoseBand';
+  clipBand.position.set(0, 0.56, 0);
+  unit.add(clipBand);
+
+  const hoseClip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.024, 0.032), rubberMat);
+  hoseClip.name = 'ExtinguisherHoseClip';
+  hoseClip.position.set(-0.098, 0.56, 0.022);
+  unit.add(hoseClip);
+
+  // Twin-strap heavy steel wall mounting bracket flush with the north wall (z = -0.14).
+  const backplate = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.44, 0.014), bracketMat);
+  backplate.name = 'ExtinguisherBracket';
+  backplate.position.set(0, 0.72, -0.133);
+  unit.add(backplate);
+
+  // Bottom cradle shelf supporting the rolled skirt.
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.014, 0.155), bracketMat);
+  shelf.name = 'ExtinguisherBracketShelf';
+  shelf.position.set(0, 0.498, -0.058);
+  unit.add(shelf);
+
+  // Upper & lower wrap-around retaining clamp straps + side standoff arms.
+  for (const sy of [0.64, 0.86]) {
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(r + 0.004, 0.006, 8, 28), bracketMat);
+    strap.name = 'ExtinguisherBracketStrap';
+    strap.rotation.x = Math.PI / 2;
+    strap.position.set(0, sy, 0);
+    unit.add(strap);
+
+    const standoff = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.028, 0.068), bracketMat);
+    standoff.name = 'ExtinguisherBracketArm';
+    standoff.position.set(0, sy, -0.1);
+    unit.add(standoff);
+  }
 
   group.add(unit);
   return group;
@@ -713,13 +1586,10 @@ export function createExtinguisher(): THREE.Group {
 
 /**
  * Three-bay magnetic tape library along the east wall, rebuilt from the Night
- * Shift "Tape library / Bay 1..3" batches. A Night Shift bay measures
- * 1.055 x 0.411 x 2.088 m and stands on a recessed 0.146 m graphite plinth:
- * an olive-gray carcass around a dark cavity, four olive-gray shelf boards
- * with satin-mushroom lips and manila index cards, five rows of four 0.30 m
- * reel cases (cobalt with claret, aubergine, celadon, putty, ochre and
- * tangerine mixed in) carrying printed label strips and nickel pulls, and a
- * petrol-enamel header fascia with a linen bay name plate.
+ * Shift "Tape library / Bay 1..3" batches. Bays 0 and 2 hold closed 0.30 m reel
+ * cases (cobalt dominant with accent colours); the middle bay (bay 1) is an
+ * open hanging 10.5-inch magnetic tape reel rack with chrome wire dividers,
+ * flanged oxide reels, coloured write-protect hub rings and front spine labels.
  */
 export function createTapeShelves(): THREE.Group {
   const group = new THREE.Group();
@@ -728,6 +1598,7 @@ export function createTapeShelves(): THREE.Group {
   const carcassMat = finishMaterial('Prop_Shelf_Carcass', TASK_DESK_OLIVE_GRAY, 0.42, 0.2);
   const plinthMat = finishMaterial('Prop_Shelf_Plinth', GRAPHITE_POLYMER, 0.5, 0.05);
   const cavityMat = finishMaterial('Prop_Shelf_Cavity', VENTILATION_SHADOW, 0.75, 0);
+  const openCavityMat = finishMaterial('Prop_Shelf_OpenCavity', 0x262d34, 0.65, 0.15);
   const lipMat = finishMaterial('Prop_Shelf_Lip', SATIN_MUSHROOM, 0.36, 0.12);
   const headerMat = finishMaterial('Prop_Shelf_Header', PETROL_ENAMEL, 0.34, 0.12);
   const plateMat = finishMaterial('Prop_Shelf_NamePlate', SCREEN_PRINT_LINEN, 0.55, 0);
@@ -740,6 +1611,22 @@ export function createTapeShelves(): THREE.Group {
     roughness: 0.6,
     metalness: 0,
   });
+  // Open 10.5" magnetic tape reel materials.
+  const reelFlangeMat = finishMaterial('Prop_OpenReel_Flange', 0xc8d0d6, 0.26, 0.68);
+  const reelOxideMat = finishMaterial('Prop_OpenReel_Oxide', 0x1b1514, 0.52, 0.12);
+  const reelHubMat = finishMaterial('Prop_OpenReel_Hub', 0x2f353c, 0.42, 0.25);
+  const reelWireMat = finishMaterial('Prop_OpenReel_Wire', BRIGHT_NICKEL, 0.22, 0.88);
+  const reelSpineMat = finishMaterial('Prop_OpenReel_SpineLabel', SCREEN_PRINT_LINEN, 0.6, 0);
+  const reelRingMat = finishMaterial('Prop_OpenReel_Ring', 0xffffff, 0.42, 0.08);
+  const ringColors = [
+    new THREE.Color(REEL_CASE_COBALT),
+    new THREE.Color(TANGERINE_ENAMEL),
+    new THREE.Color(CLARET),
+    new THREE.Color(OCHRE_ENAMEL),
+    new THREE.Color(CELADON),
+    new THREE.Color(SCREEN_PRINT_LINEN),
+  ];
+
   // Reel case finishes measured in the tape library: cobalt dominates the rows.
   const cobaltMat = finishMaterial('Prop_Reel_Case', REEL_CASE_COBALT, 0.36, 0.05);
   const claretMat = finishMaterial('Prop_Reel_Case_Claret', CLARET, 0.38, 0.05);
@@ -769,6 +1656,7 @@ export function createTapeShelves(): THREE.Group {
 
   // Proportions measured on the Night Shift tape library bays.
   const BAY_COUNT = 3;
+  const OPEN_REEL_BAY = 1;
   const PLINTH_HEIGHT = 0.146;
   const HEADER_HEIGHT = 0.14;
   const SHELF_BOARD = 0.022;
@@ -802,7 +1690,7 @@ export function createTapeShelves(): THREE.Group {
     const headerGeo = new THREE.BoxGeometry(bayWidth - 0.02, HEADER_HEIGHT, D - 0.03);
     const plateGeo = new THREE.BoxGeometry(0.38, 0.041, 0.003);
 
-    // Reel cases: four columns per bay, fitted between the side panels.
+    // Reel cases: four columns per closed bay, fitted between the side panels.
     const innerWidth = bayWidth - 0.05;
     const columnPitch = innerWidth / CASE_COLUMNS;
     const caseWidth = columnPitch - 0.016;
@@ -810,6 +1698,18 @@ export function createTapeShelves(): THREE.Group {
     const caseGeo = new THREE.BoxGeometry(caseWidth, CASE_HEIGHT, caseDepth);
     const stripGeo = new THREE.BoxGeometry(caseWidth * 0.6, 0.05, 0.003);
     const pullGeo = new THREE.BoxGeometry(0.09, 0.016, 0.012);
+
+    // Open 10.5" magnetic tape reel geometry (cylinders oriented with flat faces on ±X).
+    const reelRadius = 0.133;
+    const flangeGeo = new THREE.CylinderGeometry(reelRadius, reelRadius, 0.004, 24).rotateZ(Math.PI / 2);
+    const oxideGeo = new THREE.CylinderGeometry(reelRadius * 0.9, reelRadius * 0.9, 0.018, 22).rotateZ(
+      Math.PI / 2,
+    );
+    const hubGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.028, 16).rotateZ(Math.PI / 2);
+    const ringGeo = new THREE.CylinderGeometry(0.064, 0.064, 0.0295, 16).rotateZ(Math.PI / 2);
+    const spineGeo = new THREE.BoxGeometry(0.014, 0.068, 0.004);
+    const wireGeo = new THREE.CylinderGeometry(0.0028, 0.0028, 0.26, 6);
+    const railGeo = new THREE.BoxGeometry(innerWidth - 0.01, 0.01, 0.01);
 
     for (let bay = 0; bay < BAY_COUNT; bay += 1) {
       const bayGroup = new THREE.Group();
@@ -822,7 +1722,7 @@ export function createTapeShelves(): THREE.Group {
       plinth.position.set(0, PLINTH_HEIGHT / 2, -0.0135);
       bayGroup.add(plinth);
 
-      // Olive-gray carcass: back panel, two side panels and a dark cavity.
+      // Olive-gray carcass: back panel, two side panels and a cavity panel.
       const bodyHeight = H - PLINTH_HEIGHT;
       const back = new THREE.Mesh(backGeo, carcassMat);
       back.name = 'TapeShelfBack';
@@ -836,7 +1736,7 @@ export function createTapeShelves(): THREE.Group {
         bayGroup.add(panel);
       }
 
-      const cavity = new THREE.Mesh(cavityGeo, cavityMat);
+      const cavity = new THREE.Mesh(cavityGeo, bay === OPEN_REEL_BAY ? openCavityMat : cavityMat);
       cavity.name = 'TapeShelfCavity';
       cavity.position.set(0, PLINTH_HEIGHT + cavityHeight / 2, -front + 0.018);
       bayGroup.add(cavity);
@@ -862,32 +1762,131 @@ export function createTapeShelves(): THREE.Group {
         bayGroup.add(card);
       }
 
-      // Five rows of four reel cases, each with a printed label strip.
-      ROW_BOTTOMS.forEach((caseBottom, row) => {
-        const caseTop = caseBottom + CASE_HEIGHT;
-        for (let column = 0; column < CASE_COLUMNS; column += 1) {
-          const seed = bay * 5 + row * 3 + column;
-          const x = -innerWidth / 2 + columnPitch * (column + 0.5);
+      if (bay === OPEN_REEL_BAY) {
+        // Open magnetic tape reel rack: 5 rows x 14 vertical 10.5" flanged reels
+        // hanging between chrome wire dividers with coloured hub seals.
+        const REELS_PER_ROW = 14;
+        const reelPitch = (innerWidth - 0.05) / REELS_PER_ROW;
+        const reelCount = ROW_BOTTOMS.length * REELS_PER_ROW;
+        const dividerCount = ROW_BOTTOMS.length * (REELS_PER_ROW + 1);
 
-          const box = new THREE.Mesh(caseGeo, caseMats[seed % caseMats.length]);
-          box.name = 'TapeReelCase';
-          box.position.set(x, caseBottom + CASE_HEIGHT / 2, front - 0.03 - caseDepth / 2);
-          bayGroup.add(box);
+        const flanges = new THREE.InstancedMesh(flangeGeo, reelFlangeMat, reelCount * 2);
+        flanges.name = 'OpenTapeReelFlange';
+        const oxides = new THREE.InstancedMesh(oxideGeo, reelOxideMat, reelCount);
+        oxides.name = 'OpenTapeReelOxide';
+        const hubs = new THREE.InstancedMesh(hubGeo, reelHubMat, reelCount);
+        hubs.name = 'OpenTapeReelHub';
+        const rings = new THREE.InstancedMesh(ringGeo, reelRingMat, reelCount);
+        rings.name = 'OpenTapeReelRing';
+        const spines = new THREE.InstancedMesh(spineGeo, reelSpineMat, reelCount);
+        spines.name = 'OpenTapeReelLabel';
+        const dividers = new THREE.InstancedMesh(wireGeo, reelWireMat, dividerCount);
+        dividers.name = 'OpenTapeReelDivider';
 
-          const strip = new THREE.Mesh(stripGeo, stripMat);
-          strip.name = 'TapeReelLabel';
-          strip.position.set(x, caseTop - 0.06, front - 0.03 + 0.0015);
-          bayGroup.add(strip);
+        const dummy = new THREE.Object3D();
+        let reelIdx = 0;
+        let divIdx = 0;
+        const reelZ = front - 0.165;
 
-          // Bright-nickel pull on every second case.
-          if ((row + column) % 2 === 0) {
-            const pull = new THREE.Mesh(pullGeo, pullMat);
-            pull.name = 'TapeReelPull';
-            pull.position.set(x, caseTop - 0.115, front - 0.03 + 0.006);
-            bayGroup.add(pull);
+        ROW_BOTTOMS.forEach((rowBottom, row) => {
+          const reelCenterY = rowBottom + reelRadius + 0.022;
+
+          // Brushed steel horizontal wire-rack support rails for each tier.
+          const railFront = new THREE.Mesh(railGeo, reelWireMat);
+          railFront.name = 'OpenTapeReelRail';
+          railFront.position.set(0, rowBottom + 0.016, reelZ + 0.115);
+          const railRear = new THREE.Mesh(railGeo, reelWireMat);
+          railRear.name = 'OpenTapeReelRail';
+          railRear.position.set(0, rowBottom + 0.25, reelZ - 0.125);
+          bayGroup.add(railFront, railRear);
+
+          for (let col = 0; col <= REELS_PER_ROW; col += 1) {
+            const dx = -((REELS_PER_ROW * reelPitch) / 2) + col * reelPitch;
+            dummy.position.set(dx, rowBottom + 0.146, front - 0.068);
+            dummy.rotation.set(0.18, 0, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            dividers.setMatrixAt(divIdx, dummy.matrix);
+            divIdx += 1;
           }
+
+          for (let col = 0; col < REELS_PER_ROW; col += 1) {
+            const seed = row * 17 + col * 7 + 3;
+            const x = -((REELS_PER_ROW * reelPitch) / 2) + (col + 0.5) * reelPitch;
+            // Subtle pull-forward offset so the rack feels actively used.
+            const z = reelZ + ((seed % 5) - 2) * 0.008;
+            const oxideScale = 0.72 + ((seed * 13) % 10) * 0.028;
+
+            // Left and right metallic side flanges enclosing the wound oxide tape.
+            for (const side of [-1, 1]) {
+              dummy.position.set(x + side * 0.011, reelCenterY, z);
+              dummy.rotation.set(0, 0, 0);
+              dummy.scale.set(1, 1, 1);
+              dummy.updateMatrix();
+              flanges.setMatrixAt(reelIdx * 2 + (side > 0 ? 1 : 0), dummy.matrix);
+            }
+
+            // Dark brown-black magnetic oxide pack between the flanges.
+            dummy.position.set(x, reelCenterY, z);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(1, oxideScale, oxideScale);
+            dummy.updateMatrix();
+            oxides.setMatrixAt(reelIdx, dummy.matrix);
+
+            // Central hub spindle & coloured write-protect seal ring.
+            dummy.position.set(x, reelCenterY, z);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            hubs.setMatrixAt(reelIdx, dummy.matrix);
+            rings.setMatrixAt(reelIdx, dummy.matrix);
+            rings.setColorAt(reelIdx, ringColors[seed % ringColors.length]);
+
+            // Cream index label tab facing into the room along the front rim.
+            dummy.position.set(x, reelCenterY + 0.01, z + reelRadius + 0.001);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            spines.setMatrixAt(reelIdx, dummy.matrix);
+
+            reelIdx += 1;
+          }
+        });
+
+        for (const inst of [flanges, oxides, hubs, rings, spines, dividers]) {
+          inst.instanceMatrix.needsUpdate = true;
+          inst.computeBoundingBox();
+          inst.computeBoundingSphere();
+          bayGroup.add(inst);
         }
-      });
+        if (rings.instanceColor) rings.instanceColor.needsUpdate = true;
+      } else {
+        // Five rows of four reel cases, each with a printed label strip.
+        ROW_BOTTOMS.forEach((caseBottom, row) => {
+          const caseTop = caseBottom + CASE_HEIGHT;
+          for (let column = 0; column < CASE_COLUMNS; column += 1) {
+            const seed = bay * 5 + row * 3 + column;
+            const x = -innerWidth / 2 + columnPitch * (column + 0.5);
+
+            const box = new THREE.Mesh(caseGeo, caseMats[seed % caseMats.length]);
+            box.name = 'TapeReelCase';
+            box.position.set(x, caseBottom + CASE_HEIGHT / 2, front - 0.03 - caseDepth / 2);
+            bayGroup.add(box);
+
+            const strip = new THREE.Mesh(stripGeo, stripMat);
+            strip.name = 'TapeReelLabel';
+            strip.position.set(x, caseTop - 0.06, front - 0.03 + 0.0015);
+            bayGroup.add(strip);
+
+            // Bright-nickel pull on every second case.
+            if ((row + column) % 2 === 0) {
+              const pull = new THREE.Mesh(pullGeo, pullMat);
+              pull.name = 'TapeReelPull';
+              pull.position.set(x, caseTop - 0.115, front - 0.03 + 0.006);
+              bayGroup.add(pull);
+            }
+          }
+        });
+      }
 
       // Petrol-enamel header fascia with the linen bay name plate.
       const header = new THREE.Mesh(headerGeo, headerMat);
@@ -1080,11 +2079,12 @@ export function createDeskItems(): THREE.Group {
  * lighting contract used by the room environment. Group structure:
  * RoomProps -> one named sub-group per detail family.
  */
-export function createRoomProps(): RoomPropsApi {
+export function createRoomProps(isSoftwareGl = false): RoomPropsApi {
   const group = new THREE.Group();
   group.name = 'RoomProps';
 
-  const blinds = createBlindsWindows();
+  const blindsRig = buildBlindsWindowsRig(isSoftwareGl);
+  const blinds = blindsRig.group;
   const chairs = createChairs();
   const cabinets = createCabinets();
   const extinguisher = createExtinguisher();
@@ -1116,9 +2116,11 @@ export function createRoomProps(): RoomPropsApi {
       if (mat instanceof THREE.MeshStandardMaterial && mat.name) {
         materialByName.set(mat.name, mat);
       }
-      if (mat instanceof THREE.MeshStandardMaterial) {
+      if (mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshBasicMaterial) {
         if (mat.map) textures.add(mat.map);
-        if (mat.emissiveMap && mat.emissiveMap !== mat.map) textures.add(mat.emissiveMap);
+      }
+      if (mat instanceof THREE.MeshStandardMaterial && mat.emissiveMap && mat.emissiveMap !== mat.map) {
+        textures.add(mat.emissiveMap);
       }
     }
   });
@@ -1129,12 +2131,64 @@ export function createRoomProps(): RoomPropsApi {
     }
   };
 
+  let isNight = true;
+  let elapsed = 0;
+
+  const updateBeacons = () => {
+    for (const mesh of blindsRig.nightOverlayMeshes) mesh.visible = isNight;
+    for (const beaconGroup of blindsRig.nightBeaconGroups) beaconGroup.visible = isNight;
+    if (!isNight) return;
+    for (const beacon of blindsRig.beacons) {
+      let pulse = 0;
+      if (beacon.kind === 'strobe') {
+        // Sharp aviation obstruction flash every ~2.2 s with soft residual ember glow.
+        const cycle = Math.sin((elapsed + beacon.phase) * 2.85);
+        pulse = 0.08 + 0.92 * Math.pow(Math.max(0, cycle), 7);
+      } else if (beacon.kind === 'pulse') {
+        const wave = Math.sin((elapsed + beacon.phase) * 1.9);
+        pulse = 0.14 + 0.86 * Math.pow(Math.max(0, wave), 3);
+      } else {
+        // Gentle steady-breathing marker lamps.
+        pulse = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(elapsed * 0.9 + beacon.phase));
+      }
+      beacon.coreMat.opacity = beacon.peakOpacity * pulse;
+      beacon.haloMat.opacity = beacon.peakOpacity * 0.78 * pulse;
+      beacon.haloMesh.scale.setScalar(beacon.baseHaloScale * (0.72 + 0.36 * pulse));
+    }
+  };
+
   const applyLighting = (mode: LightingMode) => {
     const studio = mode === 'studio';
+    isNight = !studio;
     const glazing = materialByName.get('Prop_Glazing_North');
-    if (glazing) glazing.emissiveIntensity = studio ? GLAZING_GLOW.studio : GLAZING_GLOW.night;
+    if (glazing) {
+      glazing.emissiveIntensity = studio ? GLAZING_GLOW.studio : GLAZING_GLOW.night;
+      glazing.emissive.setHex(studio ? GLAZING_NORTH : 0x5c89c4);
+    }
+    blindsRig.towerGlazingMat.emissiveIntensity = studio ? GLAZING_GLOW.studio : GLAZING_GLOW.night;
+    blindsRig.towerGlazingMat.emissive.setHex(studio ? GLAZING_NORTH : 0x5c89c4);
     const slats = materialByName.get('Prop_Venetian_Linen');
-    if (slats) slats.emissiveIntensity = studio ? BLINDS_GLOW.studio : BLINDS_GLOW.night;
+    if (slats) {
+      slats.emissiveIntensity = studio ? BLINDS_GLOW.studio : BLINDS_GLOW.night;
+      slats.emissive.setHex(studio ? 0xfff2d0 : 0x7ba6dc);
+    }
+
+    blindsRig.patchMat.color.setHex(studio ? 0xd0e7ff : 0x5589cc);
+    blindsRig.patchMat.opacity = studio ? 0.22 : 0.075;
+    blindsRig.shaftMat.color.setHex(studio ? 0xc8e2ff : 0x5486c6);
+    blindsRig.shaftMat.opacity = studio ? 0.055 : 0.018;
+
+    for (const spot of blindsRig.windowLights) {
+      spot.color.setHex(studio ? 0xd2e9ff : 0x5d90d6);
+      spot.intensity = studio ? 2.6 : 0.52;
+    }
+    updateBeacons();
+  };
+
+  const step = (dt: number) => {
+    if (!isNight) return;
+    elapsed += dt;
+    updateBeacons();
   };
 
   const dispose = () => {
@@ -1143,5 +2197,5 @@ export function createRoomProps(): RoomPropsApi {
     for (const tex of textures) tex.dispose();
   };
 
-  return { group, setVisible, applyLighting, dispose };
+  return { group, setVisible, applyLighting, step, dispose };
 }

@@ -752,29 +752,33 @@ export function createRK05LabelTexture(unitIndex: number, maxAniso: number): THR
   ctx.textAlign = 'left';
   ctx.fillText(`RK05  UNIT ${unitIndex}`, 34, 114);
 
-  // Horizontal chrome/black louvered air intake grille across lower strip
-  for (let x = 28; x < 996; x += 12) {
-    ctx.fillStyle = x % 24 === 0 ? '#46494f' : '#0f0f12';
-    ctx.fillRect(x, 146, 6, 56);
-  }
-  ctx.strokeStyle = '#9aa0a8';
+  // Clean dark recessed backing slot behind the real 3D louvered air intake grille.
+  ctx.fillStyle = '#090a0d';
+  ctx.fillRect(28, 146, 968, 56);
+  ctx.strokeStyle = '#6f747d';
   ctx.lineWidth = 2;
   ctx.strokeRect(28, 146, 968, 56);
 
-  // Right-side 2x4 button matrix labels
+  // Subtle framed bezel recess around the right-side 2x4 illuminated button matrix.
+  ctx.fillStyle = '#0e0f13';
+  ctx.fillRect(706, 14, 280, 118);
+  ctx.strokeStyle = '#5a5e66';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(706, 14, 280, 118);
+
+  // Right-side 2x4 button matrix fallback labels (aligned under real 3D backlit caps).
   const labels = ['PWR', 'RDY', 'ON CYL', 'WT PRT', 'LOAD', 'WT', 'RD', 'FAULT'];
   labels.forEach((lbl, i) => {
     const col = i % 4;
     const row = Math.floor(i / 4);
     const bx = 716 + col * 68;
     const by = 24 + row * 56;
-    ctx.fillStyle =
-      i === 0 ? '#e5dec9' : i === 1 || i === 2 ? '#e0b84b' : i === 7 ? '#b82a38' : '#d2cec6';
+    ctx.fillStyle = '#181a1f';
     ctx.fillRect(bx, by, 56, 42);
-    ctx.strokeStyle = '#25262a';
+    ctx.strokeStyle = '#2e3138';
     ctx.lineWidth = 2;
     ctx.strokeRect(bx, by, 56, 42);
-    ctx.fillStyle = i === 7 ? '#fff' : '#18181a';
+    ctx.fillStyle = '#9aa0a8';
     ctx.font = '700 11px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
     ctx.fillText(lbl, bx + 28, by + 22);
@@ -829,37 +833,53 @@ export function createTU56HeaderTexture(maxAniso: number): THREE.CanvasTexture {
   return tex;
 }
 
-/** Authentic putty-cream RL02 front panel branding & control legend decal (matches image_5f136d3a.png) */
-export function createRL02FaceTexture(maxAniso: number): THREE.CanvasTexture {
+/** Authentic dark-slate recessed RL02 horizontal control fascia decal with `digital RL02` branding. */
+export function createRL02FaceTexture(maxAniso: number, unitIndex = 0): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 1024;
-  c.height = 512;
+  c.height = 152;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#d8d4ca';
-  ctx.fillRect(0, 0, 1024, 512);
 
-  // Faint authentic embossed `digital RL02` logo on lower-left face
+  // Dark brushed graphite fascia sitting inset between the putty-cream upper & lower panels.
+  ctx.fillStyle = '#23252a';
+  ctx.fillRect(0, 0, 1024, 152);
+  ctx.strokeStyle = '#3c4048';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(2, 2, 1020, 148);
+
+  // Subtle horizontal accent rule across the strip.
+  ctx.fillStyle = '#474c56';
+  ctx.fillRect(26, 124, 972, 3);
+
+  // Classic DEC `digital` white block logo on left.
   const letters = 'digital';
-  ctx.strokeStyle = '#a8a49c';
-  ctx.lineWidth = 2;
   for (let i = 0; i < letters.length; i++) {
-    const bx = 56 + i * 24;
-    ctx.strokeRect(bx, 240, 21, 30);
-    ctx.fillStyle = '#97928a';
-    ctx.font = '600 20px "DM Sans", sans-serif';
+    const bx = 36 + i * 32;
+    ctx.fillStyle = '#e8e4da';
+    ctx.fillRect(bx, 46, 27, 40);
+    ctx.fillStyle = '#181a1e';
+    ctx.font = '700 26px "DM Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(letters[i], bx + 10.5, 255);
+    ctx.fillText(letters[i], bx + 13.5, 67);
   }
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#6f6b64';
-  ctx.font = '700 28px "DM Sans", sans-serif';
-  ctx.fillText('RL02', 238, 256);
 
-  // Subtle recessed dark bezel box framing the 4-button status cluster on right
-  ctx.strokeStyle = '#9f9a90';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#f0ece2';
+  ctx.font = '700 40px "DM Sans", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('RL02', 284, 67);
+
+  ctx.fillStyle = '#b4b9c2';
+  ctx.font = '600 20px "IBM Plex Mono", monospace';
+  ctx.fillText(`UNIT ${unitIndex}`, 396, 68);
+
+  // Subtle dark recessed bezel framing the right-side 4-button illuminated status cluster.
+  ctx.fillStyle = '#14161a';
+  ctx.fillRect(682, 24, 304, 88);
+  ctx.strokeStyle = '#5a606b';
   ctx.lineWidth = 3;
-  ctx.strokeRect(692, 224, 232, 62);
+  ctx.strokeRect(682, 24, 304, 88);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -867,42 +887,247 @@ export function createRL02FaceTexture(maxAniso: number): THREE.CanvasTexture {
   return tex;
 }
 
-/** TE16 / TU10 vertical operator control strip decal (matches image_ebcca795.png far left) */
+/** TE16 / TU10 vertical operator control strip backing decal with recessed wells for 3D buttons */
 export function createTE16StatusTexture(maxAniso: number): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 768;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#202226';
+  ctx.fillStyle = '#1e2025';
   ctx.fillRect(0, 0, 128, 768);
-  ctx.strokeStyle = '#757a82';
+  ctx.strokeStyle = '#5c626d';
   ctx.lineWidth = 3;
-  ctx.strokeRect(4, 4, 120, 760);
+  ctx.strokeRect(3, 3, 122, 762);
 
-  const items = [
-    { lbl: 'PWR', col: '#d43f48' },
-    { lbl: 'LOAD', col: '#d8d4c8' },
-    { lbl: 'ON LINE', col: '#4078c0' },
-    { lbl: 'WRT EN', col: '#e0b03a' },
-    { lbl: 'REW', col: '#d8d4c8' },
-    { lbl: 'UNLD', col: '#d8d4c8' },
-    { lbl: '800', col: '#4078c0' },
-    { lbl: '1600', col: '#d8d4c8' },
-  ];
+  // Subtle divider line beneath micro-header
+  ctx.fillStyle = '#b4b9c2';
+  ctx.font = '700 13px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('CONTROL', 64, 24);
+  ctx.fillStyle = '#474c56';
+  ctx.fillRect(16, 36, 96, 2);
 
-  items.forEach((it, idx) => {
+  // Dark molded button wells matching the 8 3D backlit caps (no painted duplicate legends)
+  for (let idx = 0; idx < 8; idx++) {
     const y = 44 + idx * 84;
-    ctx.fillStyle = it.col;
-    ctx.fillRect(28, y, 72, 52);
-    ctx.strokeStyle = '#111';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(28, y, 72, 52);
-    ctx.fillStyle = it.col === '#d8d4c8' ? '#18181b' : '#ffffff';
-    ctx.font = '700 13px "IBM Plex Mono", monospace';
+    ctx.fillStyle = '#101215';
+    ctx.fillRect(22, y - 4, 84, 60);
+    ctx.strokeStyle = '#383d46';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(22, y - 4, 84, 60);
+  }
+
+  // Lower subtle accent bar
+  ctx.fillStyle = '#474c56';
+  ctx.fillRect(16, 718, 96, 2);
+  ctx.fillStyle = '#8b9099';
+  ctx.font = '600 11px "IBM Plex Mono", monospace';
+  ctx.fillText('800/1600', 64, 738);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** Crisp dark-graphite TE16 top eyebrow badge matching the DEC RL02 decal style */
+export function createTE16EyebrowTexture(maxAniso: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 112;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#1f2126';
+  ctx.fillRect(0, 0, 1024, 112);
+  ctx.strokeStyle = '#3c4048';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(2, 2, 1020, 108);
+
+  // Classic DEC white block logo
+  const letters = 'digital';
+  for (let i = 0; i < letters.length; i++) {
+    const bx = 30 + i * 31;
+    ctx.fillStyle = '#e8e4da';
+    ctx.fillRect(bx, 34, 26, 40);
+    ctx.fillStyle = '#181a1e';
+    ctx.font = '700 25px "DM Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(it.lbl, 64, y + 26);
-  });
+    ctx.fillText(letters[i], bx + 13, 55);
+  }
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f0ece2';
+  ctx.font = '700 38px "DM Sans", sans-serif';
+  ctx.fillText('TE16', 274, 56);
+
+  ctx.fillStyle = '#9fa5af';
+  ctx.font = '600 18px "IBM Plex Mono", monospace';
+  ctx.fillText('9-TRACK MAGTAPE TRANSPORT', 392, 57);
+
+  ctx.fillStyle = '#474c56';
+  ctx.fillRect(26, 92, 972, 3);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** Dark-graphite decal for the rackmount PC11 (PTR11 optical reader + PTP11 punch) unit */
+export function createPTR11FaceTexture(maxAniso: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#202227';
+  ctx.fillRect(0, 0, 1024, 512);
+  ctx.strokeStyle = '#474c56';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 1016, 504);
+
+  // Top brand strip
+  const letters = 'digital';
+  for (let i = 0; i < letters.length; i++) {
+    const bx = 34 + i * 30;
+    ctx.fillStyle = '#e8e4da';
+    ctx.fillRect(bx, 28, 25, 38);
+    ctx.fillStyle = '#181a1e';
+    ctx.font = '700 24px "DM Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(letters[i], bx + 12.5, 48);
+  }
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f0ece2';
+  ctx.font = '700 36px "DM Sans", sans-serif';
+  ctx.fillText('PC11', 268, 48);
+  ctx.fillStyle = '#9fa5af';
+  ctx.font = '600 18px "IBM Plex Mono", monospace';
+  ctx.fillText('PTR11 / PTP11  HIGH-SPEED PAPER TAPE', 384, 49);
+
+  ctx.fillStyle = '#4a505a';
+  ctx.fillRect(28, 86, 968, 3);
+
+  // Section divider between reader (left) and punch (right)
+  ctx.fillStyle = '#383d46';
+  ctx.fillRect(546, 104, 3, 378);
+
+  ctx.fillStyle = '#c8c4b8';
+  ctx.font = '700 20px "IBM Plex Mono", monospace';
+  ctx.fillText('OPTICAL READER', 44, 120);
+  ctx.fillText('TAPE PUNCH', 580, 120);
+
+  // Subtle recessed dark bezel framing the 4-button status cluster (bottom right)
+  ctx.fillStyle = '#121418';
+  ctx.fillRect(584, 358, 396, 102);
+  ctx.strokeStyle = '#5a606b';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(584, 358, 396, 102);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** Dark-slate recessed fascia decal for DEC RA81 456 MB MSCP disk drive */
+export function createRA81FaceTexture(maxAniso: number, unitIndex = 0): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 176;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#22242a';
+  ctx.fillRect(0, 0, 1024, 176);
+  ctx.strokeStyle = '#424752';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(3, 3, 1018, 170);
+
+  const letters = 'digital';
+  for (let i = 0; i < letters.length; i++) {
+    const bx = 34 + i * 32;
+    ctx.fillStyle = '#e8e4da';
+    ctx.fillRect(bx, 50, 27, 42);
+    ctx.fillStyle = '#181a1e';
+    ctx.font = '700 26px "DM Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(letters[i], bx + 13.5, 72);
+  }
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f0ece2';
+  ctx.font = '700 44px "DM Sans", sans-serif';
+  ctx.fillText('RA81', 284, 72);
+  ctx.fillStyle = '#b4b9c2';
+  ctx.font = '600 18px "IBM Plex Mono", monospace';
+  ctx.fillText(`456 MB MSCP · UNIT ${unitIndex}`, 34, 128);
+
+  // Subtle dark bezel well for the 4-button right-side operator cluster
+  ctx.fillStyle = '#121418';
+  ctx.fillRect(654, 34, 336, 104);
+  ctx.strokeStyle = '#5a606b';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(654, 34, 336, 104);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** Crisp dark-graphite front control bezel decal for freestanding DEC RP06 disk drives */
+export function createRP06ControlTexture(maxAniso: number, unitIndex = 0): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 192;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#1f2228';
+  ctx.fillRect(0, 0, 1024, 192);
+  ctx.strokeStyle = '#474c56';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(3, 3, 1018, 186);
+
+  // Accent bar in DEC slate-blue echoing the RP06 Massbus trim
+  ctx.fillStyle = '#3b6ca8';
+  ctx.fillRect(24, 148, 976, 8);
+
+  const letters = 'digital';
+  for (let i = 0; i < letters.length; i++) {
+    const bx = 34 + i * 31;
+    ctx.fillStyle = '#e8e4da';
+    ctx.fillRect(bx, 42, 26, 40);
+    ctx.fillStyle = '#181a1e';
+    ctx.font = '700 25px "DM Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(letters[i], bx + 13, 63);
+  }
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f0ece2';
+  ctx.font = '700 46px "DM Sans", sans-serif';
+  ctx.fillText('RP06', 274, 64);
+
+  ctx.fillStyle = '#b8bec7';
+  ctx.font = '600 20px "IBM Plex Mono", monospace';
+  ctx.fillText(`MASSBUS DISK DRIVE · UNIT ${unitIndex} · 176 MB`, 34, 118);
+
+  // Button bezel recess
+  ctx.fillStyle = '#101216';
+  ctx.fillRect(646, 30, 344, 102);
+  ctx.strokeStyle = '#5c626d';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(646, 30, 344, 102);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

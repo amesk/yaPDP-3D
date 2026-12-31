@@ -69,7 +69,7 @@ export const VIEW_REGISTRY: Record<ViewId, ViewDefinition> = {
     // Standing operator eye level, looking into the room from the open front.
     // A fixed human-height pose keeps the camera under the ceiling instead of
     // lifting it above the tile plane like the old doll-house fit.
-    camera: { kind: 'absolute', pos: [0, 1.65, 5.2], target: [0, 1.05, 0.7] },
+    camera: { kind: 'absolute', pos: [0.35, 1.78, 6.55], target: [0.45, 0.96, 0.2] },
     fov: DEFAULT_FOV,
     uiDock: null,
     visible: ['pdp11', 'asr33', 'lp11', 'vt52', 'vt100'],

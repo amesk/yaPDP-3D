@@ -90,6 +90,7 @@ export default function App() {
   const [machine, setMachine] = useState<PDP11State>(() => createInitialPDP11State('unix-idle'));
   const [panelMode, setPanelMode] = useState<PDP11PanelMode>('docked');
   const [lightingMode, setLightingMode] = useState<LightingMode>('night');
+  const [overheadLights, setOverheadLights] = useState(false);
   const [roomProps, setRoomProps] = useState<RoomPropsState>(DEFAULT_ROOM_PROPS);
   const [view, setView] = useState<ViewId>('room');
   // Solo studio rendering of the active device; the room view always stays in the room.
@@ -111,9 +112,16 @@ export default function App() {
   const [exportingKind, setExportingKind] = useState<'suite' | 'panel' | 'room' | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
 
-  const handleViewChange = useCallback((nextView: ViewId) => {
-    setView(nextView);
-  }, []);
+  const handleViewChange = useCallback(
+    (nextView: ViewId) => {
+      if (nextView === view) {
+        viewportRef.current?.goToView(nextView);
+        return;
+      }
+      setView(nextView);
+    },
+    [view],
+  );
 
   const handleToggleRoomProp = useCallback((key: keyof RoomPropsState) => {
     setRoomProps((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -175,7 +183,8 @@ export default function App() {
   const handleToggleScreenMode = useCallback(() => {
     if (!activeTerminal) return;
     applyScreenMode(activeTerminal, nextScreenDisplayMode(activeScreenMode));
-  }, [activeTerminal, activeScreenMode, applyScreenMode]);
+    handleViewChange(`${activeTerminal}.screen`);
+  }, [activeTerminal, activeScreenMode, applyScreenMode, handleViewChange]);
 
   // Escape or a backdrop click returns the terminal to the 3D CRT and remembers it.
   const handleCloseTerminalText = useCallback(() => {
@@ -394,6 +403,7 @@ export default function App() {
         machineState={machine}
         panelMode={panelMode}
         lightingMode={lightingMode}
+        overheadLights={overheadLights}
         roomProps={roomProps}
         freeCamera={freeCamera}
         onControlTrigger={handleControlTrigger}
@@ -822,7 +832,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setLightingMode((m) => (m === 'night' ? 'studio' : 'night'))}
-                      title="Освещение: Ночная смена / Студия"
+                      title="Переключить режим: Ночь / День"
                       className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] bg-[#1a212c] border border-white/12 text-[#d8dce3] hover:text-white cursor-pointer"
                     >
                       {lightingMode === 'night' ? (
@@ -830,7 +840,7 @@ export default function App() {
                       ) : (
                         <Sun className="w-3 h-3 text-[#e6cf93]" />
                       )}
-                      <span>{lightingMode === 'night' ? 'Ночь' : 'Студия'}</span>
+                      <span>{lightingMode === 'night' ? 'Ночь' : 'День'}</span>
                     </button>
 
                     <button
@@ -883,6 +893,8 @@ export default function App() {
           onToggleDock={() => setDockOpen((v) => !v)}
           lightingMode={lightingMode}
           onToggleLighting={() => setLightingMode((m) => (m === 'night' ? 'studio' : 'night'))}
+          overheadLights={overheadLights}
+          onToggleOverheadLights={() => setOverheadLights((v) => !v)}
           soundEnabled={soundEnabled}
           onToggleSound={() => setSoundEnabled((s) => !s)}
           roomProps={roomProps}

@@ -6,6 +6,8 @@ import {
   ChevronUp,
   Coffee,
   FireExtinguisher,
+  Lightbulb,
+  LightbulbOff,
   Moon,
   Server,
   Sun,
@@ -20,6 +22,8 @@ interface RoomDockProps {
   onToggleDock: () => void;
   lightingMode: LightingMode;
   onToggleLighting: () => void;
+  overheadLights: boolean;
+  onToggleOverheadLights: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
   roomProps: RoomPropsState;
@@ -71,6 +75,8 @@ export function RoomDock({
   onToggleDock,
   lightingMode,
   onToggleLighting,
+  overheadLights,
+  onToggleOverheadLights,
   soundEnabled,
   onToggleSound,
   roomProps,
@@ -112,7 +118,7 @@ export function RoomDock({
               type="button"
               onClick={onToggleLighting}
               aria-pressed={lightingMode === 'studio'}
-              title="Время суток: Ночная смена / Студия"
+              title="Переключить режим: Ночь / День"
               className="flex items-center gap-1.5 px-3 py-1.5 rounded text-[12px] font-medium bg-[#1a212c] border border-white/12 text-[#d8dce3] hover:text-white cursor-pointer transition-colors"
             >
               {lightingMode === 'night' ? (
@@ -120,7 +126,26 @@ export function RoomDock({
               ) : (
                 <Sun className="w-3.5 h-3.5 text-[#e6cf93]" />
               )}
-              <span>Освещение: {lightingMode === 'night' ? 'Ночь' : 'Студия'}</span>
+              <span>{lightingMode === 'night' ? 'Ночь' : 'День'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleOverheadLights}
+              aria-pressed={overheadLights}
+              title="Включить или выключить потолочные светильники"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-[12px] font-medium border cursor-pointer transition-colors ${
+                overheadLights
+                  ? 'bg-[#2a241b] border-[#a5864c]/60 text-[#f5e3be] hover:text-white'
+                  : 'bg-[#1a212c] border-white/12 text-[#9aa4b2] hover:text-white'
+              }`}
+            >
+              {overheadLights ? (
+                <Lightbulb className="w-3.5 h-3.5 text-[#ffd27a]" />
+              ) : (
+                <LightbulbOff className="w-3.5 h-3.5" />
+              )}
+              <span>Верхний свет: {overheadLights ? 'Вкл.' : 'Выкл.'}</span>
             </button>
 
             <button

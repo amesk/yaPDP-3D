@@ -17,8 +17,8 @@ export interface PresetCamera {
  */
 export const PDP11_PRESET_VIEWS: Record<PDP11CameraPreset, PresetCamera> = {
   overview: {
-    pos: [0.0, 1.38, 3.65],
-    target: [0.0, 0.94, 0.08],
+    pos: [0.32, 1.44, 4.45],
+    target: [0.32, 0.94, 0.08],
   },
   panel: {
     pos: [BAY_X.cpu, 0.9, 1.0],
