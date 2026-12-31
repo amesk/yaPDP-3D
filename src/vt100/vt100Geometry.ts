@@ -411,7 +411,8 @@ function createDigitalBadgeTexture(): THREE.CanvasTexture {
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#1d1917';
+  // Matte black backplate: dead-flat black so the badge never picks up a gloss sheen
+  ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, width, height);
 
   // Subtle bronze-tan frame border
@@ -1073,12 +1074,14 @@ export function buildVT100Terminal(
 
   // ICONIC SMALL "[digital] VT100" BADGE seated flush on the sloped right tan panel!
   const badgeTex = trackTex(createDigitalBadgeTexture());
+  // Matte black badge backplate: fully rough, non-metallic and without env reflections
   const badgeMat = trackMat(
     new THREE.MeshStandardMaterial({
       name: 'DEC_Front_Badge',
       map: badgeTex,
-      roughness: 0.36,
-      metalness: 0.08,
+      roughness: 1,
+      metalness: 0,
+      envMapIntensity: 0,
     }),
   );
   const badgeY = 0.188;

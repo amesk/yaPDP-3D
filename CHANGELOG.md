@@ -4,6 +4,8 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- fix: the VT100 "[digital] VT100" emblem backplate is matte black with no gloss or environment reflections, so the badge stops catching room light like the CRT glass
+- test: VT100 badge backplate regression check (fully rough, non-metallic, no environment reflections, lettering texture mapped, enclosure finishes unchanged)
 - feat: the VT52 and VT100 3D tubes show always-on live CRT effects — phosphor shimmer, high-voltage flicker, horizontal hold micro-jitter, a rolling vertical-hold band and scanline shimmer — driven purely by the render tick, kept out of the flat text mode, reduced on software WebGL and reset to the nominal frame for GLB export
 - test: CRT phosphor effect factor unit tests (shimmer, flicker, jitter, roll and scanline timing, ranges, loop seam, idle nominal frame and pure-module guard)
 - fix: the VT52 and VT100 flat text overlay opens only on the "Экран" view; the "Клавиатура" and "Обзор" views always show the 3D terminal, while the remembered "Текст"/"CRT" mode still reopens the overlay when the screen view returns
