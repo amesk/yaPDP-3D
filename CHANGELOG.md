@@ -4,6 +4,8 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- change: the Model 33 ASR typing cover is one moulded hood painted with the cabinet putty enamel — near-vertical flanks that reach the deck edges and round over the top edge into a flat top, the smoked platen window set flush in that top, the platen knob seated in the left flank and the Teletype emblem low on the front brow facing the operator
+- test: ASR33 typing cover regression checks (enamel shared with the body, flush window on a single rounded shell, platen knob shaft buried in the left flank, emblem facing the operator)
 - feat: double-clicking the left RP06 cabinet, the PTR11 paper-tape reader/punch, the RA81 disk drive or either RK05 cartridge drive in the 3D room now flies the camera to that equipment's close-up, the same way a double-click on the PDP-11/70 front panel already opens the panel view
 - test: double-click part-picking regression check (the panel and the four equipment close-ups resolve to their views on the built PDP-11 rack geometry, the PTR11 and the RA81 stay distinguishable inside their shared bay, and the right RP06 keeps the overview)
 - feat: the PDP-11/70 view switcher gains centred close-ups of the left RP06 disk cabinet, the PTR11 paper-tape reader/punch, the RA81 disk drive and the RK05 disk cartridge pair, each framed from the live device bounds so the equipment stays centred and fully in frame on every window aspect

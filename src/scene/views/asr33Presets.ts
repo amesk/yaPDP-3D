@@ -29,7 +29,7 @@ export const ASR33_PRESET_VIEWS: Record<Exclude<ASR33CameraPreset, 'paper'>, Pre
  * X axis and leaves the platen at (y = 0.804, z = -0.120); the active strike line
  * (where the fresh first row is printed, ~9.4% up the web) sits at
  * (y = 0.835, z = -0.080). The band covers the strike line plus ten lines above
- * it, up to the cream typing cover (y = 0.888).
+ * it, up to the typing cover top (y = 0.888).
  */
 export const ASR33_PAPER_HEAD_BOUNDS: RoomBounds = {
   min: [-0.107, 0.804, -0.120],
@@ -38,7 +38,7 @@ export const ASR33_PAPER_HEAD_BOUNDS: RoomBounds = {
 
 /**
  * Operator-side viewing direction for the paper close-up, looking down at the
- * typing head at ~40 deg so the line of sight clears the cream front brow and
+ * typing head at ~40 deg so the line of sight clears the front brow and
  * reaches the strike line through the smoked typing window.
  */
 export const ASR33_PAPER_FIT_DIR: Vec3 = [0, 0.75, 0.9];

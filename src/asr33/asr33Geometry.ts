@@ -101,11 +101,45 @@ const MAIN_X_RIGHT = 0.284;
 const MAIN_W = MAIN_X_RIGHT - MAIN_X_LEFT; // 0.468 m
 const PLATE_X_LEFT = 0.166; // Right sloped blank cover plate seam
 
-// Iconic cream upper typing cover bounds
+// Upper typing cover bounds: one moulded shell whose flat top carries the window
 const CREAM_X_LEFT = -0.170;
 const CREAM_X_RIGHT = 0.156;
 const CREAM_CX = (CREAM_X_LEFT + CREAM_X_RIGHT) / 2; // -0.007
 const CREAM_W = CREAM_X_RIGHT - CREAM_X_LEFT; // 0.326 m
+const COVER_TOP_Y = 0.888; // flat top plane, shared with the flush window pane
+const COVER_BASE_Y = 0.780; // 5 mm under the deck top so the shell edge buries itself
+const COVER_Z_REAR = -0.220;
+const COVER_Z_FRONT = 0.094;
+const COVER_REAR_ROLL_Z = -0.195; // flat top starts rolling down going rearward
+const COVER_FRONT_ROLL_Z = 0.030; // flat top starts rolling down going forward
+const COVER_RIM_DROP = 0.004; // painted edge thickness around the open paper chute
+const COVER_ARC_R = 0.048; // top shoulder fillet radius of the cover section
+const COVER_BASE_X_LEFT = -0.180; // cover foot, meets the left tape wing shroud
+const COVER_BASE_X_RIGHT = 0.166; // cover foot, meets the right blank cover plate seam
+const WINDOW_W = CREAM_W - 0.088;
+const WINDOW_X_LEFT = CREAM_CX - WINDOW_W / 2; // -0.126
+const WINDOW_X_RIGHT = CREAM_CX + WINDOW_W / 2; // +0.112
+const WINDOW_Z_REAR = -0.095;
+const WINDOW_Z_FRONT = -0.013;
+
+/**
+ * Front cross-section of the cover is a prism with rounded top edges: the flank
+ * rises as a straight, nearly vertical wall and only then bends over the fillet
+ * into the flat top. Returns the wall lean per unit height and the wall/fillet
+ * handover X. The steeper wall keeps the left flank next to the platen knob, so
+ * the knob shaft still enters the cover instead of hanging in the air.
+ */
+function coverShoulder(xBase: number, xTop: number): { k: number; xP: number } {
+  const dx = xTop - xBase;
+  const dy = COVER_TOP_Y - COVER_ARC_R - COVER_BASE_Y;
+  const d = Math.hypot(dx, dy);
+  const theta = Math.atan2(dx, dy) - Math.sign(dx) * Math.asin(COVER_ARC_R / d);
+  const tangent = Math.sqrt(d * d - COVER_ARC_R * COVER_ARC_R);
+  return { k: Math.tan(theta), xP: xBase + tangent * Math.sin(theta) };
+}
+
+const LEFT_SHOULDER = coverShoulder(COVER_BASE_X_LEFT, WINDOW_X_LEFT);
+const RIGHT_SHOULDER = coverShoulder(COVER_BASE_X_RIGHT, WINDOW_X_RIGHT);
 
 // Left cantilevered 3-tier ASR paper tape wing
 const ASR_X_LEFT = -0.302;
@@ -705,6 +739,193 @@ function updateDynamicTapeGeometry(
   geo.computeBoundingSphere();
 }
 
+/** Quarter-ellipse roll: 0 on the flat top, 1 at the base (horizontal -> vertical). */
+function coverRoll(s: number): number {
+  return 1 - Math.sqrt(Math.max(0, 1 - s * s));
+}
+
+/**
+ * Height of the moulded typing cover at a point of its footprint. Each flank is
+ * a straight slanted wall handing over to a top fillet, the front brow rolls
+ * down with a quarter-ellipse, and the two drops multiply so the corners blend
+ * without a crease.
+ */
+function typingCoverHeightAt(x: number, z: number): number {
+  let sideDrop = 0;
+  if (x < WINDOW_X_LEFT || x > WINDOW_X_RIGHT) {
+    const left = x < WINDOW_X_LEFT;
+    const shoulder = left ? LEFT_SHOULDER : RIGHT_SHOULDER;
+    const xBase = left ? COVER_BASE_X_LEFT : COVER_BASE_X_RIGHT;
+    const xTop = left ? WINDOW_X_LEFT : WINDOW_X_RIGHT;
+    const onWall = left ? x <= shoulder.xP : x >= shoulder.xP;
+    const ySide = onWall
+      ? COVER_BASE_Y + (x - xBase) / shoulder.k
+      : COVER_TOP_Y - COVER_ARC_R + Math.sqrt(Math.max(0, COVER_ARC_R ** 2 - (x - xTop) ** 2));
+    sideDrop = Math.min(1, Math.max(0, (COVER_TOP_Y - ySide) / (COVER_TOP_Y - COVER_BASE_Y)));
+  }
+  const zS =
+    z > COVER_FRONT_ROLL_Z
+      ? (z - COVER_FRONT_ROLL_Z) / (COVER_Z_FRONT - COVER_FRONT_ROLL_Z)
+      : z < COVER_REAR_ROLL_Z
+        ? (COVER_REAR_ROLL_Z - z) / (COVER_REAR_ROLL_Z - COVER_Z_REAR)
+        : 0;
+  const drop = 1 - (1 - sideDrop) * (1 - coverRoll(zS));
+  return COVER_TOP_Y - (COVER_TOP_Y - COVER_BASE_Y) * drop;
+}
+
+/**
+ * Moulded Model 33 typing cover shell: the front brow and both flanks roll
+ * smoothly into the flat top, which is cut open for the smoked window plus the
+ * paper chute behind it. The shell is one surface, so the cover reads as a
+ * pressed metal hood instead of a stack of stepped slabs.
+ */
+function buildTypingCoverShellGeometry(): THREE.BufferGeometry {
+  const appendSpan = (from: number, to: number, steps: number, out: number[]) => {
+    for (let i = 1; i <= steps; i++) out.push(from + ((to - from) * i) / steps);
+  };
+
+  const xs: number[] = [COVER_BASE_X_LEFT];
+  appendSpan(COVER_BASE_X_LEFT, LEFT_SHOULDER.xP, 3, xs); // straight flank wall
+  appendSpan(LEFT_SHOULDER.xP, WINDOW_X_LEFT, 12, xs); // rounded top shoulder
+  appendSpan(WINDOW_X_LEFT, WINDOW_X_RIGHT, 1, xs);
+  appendSpan(WINDOW_X_RIGHT, RIGHT_SHOULDER.xP, 12, xs); // rounded top shoulder
+  appendSpan(RIGHT_SHOULDER.xP, COVER_BASE_X_RIGHT, 3, xs); // straight flank wall
+
+  const zs: number[] = [COVER_Z_REAR];
+  appendSpan(COVER_Z_REAR, COVER_REAR_ROLL_Z, 8, zs);
+  appendSpan(COVER_REAR_ROLL_Z, WINDOW_Z_REAR, 2, zs);
+  appendSpan(WINDOW_Z_REAR, WINDOW_Z_FRONT, 1, zs);
+  appendSpan(WINDOW_Z_FRONT, COVER_FRONT_ROLL_Z, 2, zs);
+  appendSpan(COVER_FRONT_ROLL_Z, COVER_Z_FRONT, 14, zs);
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const nx = xs.length;
+
+  for (let j = 0; j < zs.length; j++) {
+    for (let i = 0; i < nx; i++) {
+      const x = xs[i];
+      const z = zs[j];
+      positions.push(x, typingCoverHeightAt(x, z), z);
+      // Planar metre UVs keep the shared enamel bump map at the same grain scale.
+      uvs.push(x, z);
+    }
+  }
+
+  for (let j = 0; j < zs.length - 1; j++) {
+    for (let i = 0; i < nx - 1; i++) {
+      const x0 = xs[i];
+      const x1 = xs[i + 1];
+      const z0 = zs[j];
+      const z1 = zs[j + 1];
+      // Opening for the smoked window and for the paper chute behind it.
+      const inOpening =
+        x0 >= WINDOW_X_LEFT - 1e-9 &&
+        x1 <= WINDOW_X_RIGHT + 1e-9 &&
+        z0 >= COVER_REAR_ROLL_Z - 1e-9 &&
+        z1 <= WINDOW_Z_FRONT + 1e-9;
+      if (inOpening) continue;
+      const a = j * nx + i;
+      const b = a + 1;
+      const c = a + nx;
+      const d = c + 1;
+      indices.push(a, c, d, a, d, b);
+    }
+  }
+
+  // Thin painted rim along the open chute, so the shell never reads as a
+  // paper-thin sheet when the opening is seen at a grazing angle.
+  const pushQuad = (
+    p0: [number, number, number],
+    p1: [number, number, number],
+    p2: [number, number, number],
+    p3: [number, number, number],
+  ) => {
+    const base = positions.length / 3;
+    for (const p of [p0, p1, p2, p3]) {
+      positions.push(p[0], p[1], p[2]);
+      uvs.push(p[0], p[2]);
+    }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  const rimTop = COVER_TOP_Y;
+  const rimBottom = COVER_TOP_Y - COVER_RIM_DROP;
+  // Chute side edges, facing into the opening.
+  pushQuad(
+    [WINDOW_X_LEFT, rimTop, COVER_REAR_ROLL_Z],
+    [WINDOW_X_LEFT, rimTop, WINDOW_Z_REAR],
+    [WINDOW_X_LEFT, rimBottom, WINDOW_Z_REAR],
+    [WINDOW_X_LEFT, rimBottom, COVER_REAR_ROLL_Z],
+  );
+  pushQuad(
+    [WINDOW_X_RIGHT, rimTop, WINDOW_Z_REAR],
+    [WINDOW_X_RIGHT, rimTop, COVER_REAR_ROLL_Z],
+    [WINDOW_X_RIGHT, rimBottom, COVER_REAR_ROLL_Z],
+    [WINDOW_X_RIGHT, rimBottom, WINDOW_Z_REAR],
+  );
+  // Chute rear edge, facing forward into the opening.
+  pushQuad(
+    [WINDOW_X_LEFT, rimTop, COVER_REAR_ROLL_Z],
+    [WINDOW_X_LEFT, rimBottom, COVER_REAR_ROLL_Z],
+    [WINDOW_X_RIGHT, rimBottom, COVER_REAR_ROLL_Z],
+    [WINDOW_X_RIGHT, rimTop, COVER_REAR_ROLL_Z],
+  );
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Small curved decal patch that hugs the moulded cover surface. A flat plane
+ * floats off the rounded brow, so the badge follows the cover height field on a
+ * coarse grid; the UVs keep the artwork upright for the operator in front.
+ */
+function buildCoverBadgeGeometry(
+  cx: number,
+  cz: number,
+  width: number,
+  depth: number,
+  lift = 0.002,
+): THREE.BufferGeometry {
+  const cols = 3;
+  const rows = 7;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (let j = 0; j < rows; j++) {
+    const t = j / (rows - 1);
+    const z = cz - depth / 2 + depth * t; // row 0 sits on the upper edge of the brow
+    for (let i = 0; i < cols; i++) {
+      const s = i / (cols - 1);
+      const x = cx - width / 2 + width * s;
+      positions.push(x, typingCoverHeightAt(x, z) + lift, z);
+      uvs.push(s, 1 - t);
+    }
+  }
+  for (let j = 0; j < rows - 1; j++) {
+    for (let i = 0; i < cols - 1; i++) {
+      const a = j * cols + i;
+      const b = a + 1;
+      const c = a + cols;
+      const d = c + 1;
+      indices.push(a, c, d, a, d, b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
 // ============================================================================
 // MAIN ASSEMBLY BUILDER — ROUND 2 PRECISION MODEL 33 ASR
 // ============================================================================
@@ -761,18 +982,6 @@ export function buildASR33Teletype(
       metalness: 0.14,
       bumpMap: enamelBump,
       bumpScale: 0.00030,
-    }),
-  );
-
-  // Iconic warm pale cream-ivory upper typing cover
-  const matCreamHood = trackMat(
-    new THREE.MeshStandardMaterial({
-      name: 'Teletype_Cream_Upper_Cover',
-      color: 0xf1e5c8,
-      roughness: 0.34,
-      metalness: 0.02,
-      bumpMap: enamelBump,
-      bumpScale: 0.00016,
     }),
   );
 
@@ -1281,7 +1490,7 @@ export function buildASR33Teletype(
   upperBody.add(duplexTogglePivot);
 
   // =========================================================================
-  // 4. SCULPTED CREAM UPPER TYPING COVER + SMOKED WINDOW + RIBBON SPOOLS!
+  // 4. SCULPTED UPPER TYPING COVER + SMOKED WINDOW + RIBBON SPOOLS!
   //    (Matched directly to close-up & museum photos!)
   // =========================================================================
   const typingCoverGroup = new THREE.Group();
@@ -1296,105 +1505,76 @@ export function buildASR33Teletype(
   cavityFloor.position.set(CREAM_CX, 0.786, -0.095);
   upperBody.add(cavityFloor);
 
-  // Cream upper typing cover mounted directly behind the keyboard on the convex shell!
-  const creamSideProf: [number, number][] = [
-    [-0.212, 0.785],
-    [0.092, 0.785],   // sits solidly on unified convex deck right behind keyboard!
-    [0.056, 0.868],   // unmistakable raked backward front brow slope (~23°)!
-    [0.036, 0.884],   // softly rounded front-top lip
-    [0.002, 0.888],
-    [-0.195, 0.890],
-    [-0.218, 0.864],
-  ];
-  const creamLeftWall = new THREE.Mesh(
-    trackGeo(extrudeProfileX(creamSideProf, CREAM_X_LEFT, CREAM_X_LEFT + 0.042, 0.009, 4)),
-    matCreamHood,
+  // Upper typing cover mounted directly behind the keyboard on the convex shell.
+  // Original Model 33 was a single-finish product: the cover is painted with the
+  // same putty enamel as the cabinet, so it shares the body material, and it is
+  // ONE moulded shell: the front brow and both flanks roll smoothly into the flat
+  // top that carries the flush smoked window.
+  const coverShell = new THREE.Mesh(
+    trackGeo(buildTypingCoverShellGeometry()),
+    matOliveBeige,
   );
-  creamLeftWall.castShadow = true;
-  creamLeftWall.receiveShadow = true;
-  typingCoverGroup.add(creamLeftWall);
+  coverShell.name = 'ASR33_Typing_Cover_Shell';
+  coverShell.castShadow = true;
+  coverShell.receiveShadow = true;
+  typingCoverGroup.add(coverShell);
 
-  const creamRightWall = new THREE.Mesh(
-    trackGeo(extrudeProfileX(creamSideProf, CREAM_X_RIGHT - 0.042, CREAM_X_RIGHT, 0.009, 4)),
-    matCreamHood,
-  );
-  creamRightWall.castShadow = true;
-  creamRightWall.receiveShadow = true;
-  typingCoverGroup.add(creamRightWall);
-
-  // Raked front brow bridge across front (holds TELETYPE logo only)
-  const creamFrontProf: [number, number][] = [
-    [-0.012, 0.785],
-    [0.092, 0.785],
-    [0.056, 0.868],
-    [0.036, 0.884],
-    [-0.012, 0.886],
-  ];
-  const creamFrontBridge = new THREE.Mesh(
-    trackGeo(extrudeProfileX(creamFrontProf, CREAM_X_LEFT + 0.036, CREAM_X_RIGHT - 0.036, 0.008, 4)),
-    matCreamHood,
-  );
-  creamFrontBridge.castShadow = true;
-  creamFrontBridge.receiveShadow = true;
-  typingCoverGroup.add(creamFrontBridge);
-
-  // Recessed black bezel lip lining the inside edge of the platen window cutout
-  const windowRimFrame = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(CREAM_W - 0.080, 0.022, 0.012)),
-    matCastIron,
-  );
-  windowRimFrame.position.set(CREAM_CX, 0.870, -0.016);
-  typingCoverGroup.add(windowRimFrame);
-
-  // Authentic curved Teletype emblem decal on the raked front-left brow (no instruction card on hood!)
-  const frontSlopeAngle = -Math.atan2(0.092 - 0.056, 0.868 - 0.785);
+  // Authentic curved Teletype emblem decal laid low on the front brow so it
+  // faces the operator standing in front of the machine. The patch follows the
+  // rounded brow instead of a flat chamfer; its depth is the projection of a
+  // 26 mm tall emblem onto the ~56 deg brow slope.
+  const LOGO_X = -0.085;
+  const LOGO_Z = 0.072;
   const ttLogoTex = trackTex(createTeletypeLogoTexture());
   const ttLogo = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(0.052, 0.026)),
+    trackGeo(buildCoverBadgeGeometry(LOGO_X, LOGO_Z, 0.052, 0.0146)),
     trackMat(new THREE.MeshBasicMaterial({ map: ttLogoTex, transparent: true })),
   );
   ttLogo.name = 'Teletype_TT_Logo';
-  ttLogo.position.set(CREAM_X_LEFT + 0.052, 0.838, 0.080);
-  ttLogo.rotation.x = frontSlopeAngle;
   typingCoverGroup.add(ttLogo);
 
-  // Hinged smoked-acrylic typing window sitting cleanly INSIDE the top recess (opens via Hood_Pivot!)
+  // Hinged smoked-acrylic typing window set FLUSH into the cover top (opens via Hood_Pivot!).
+  // No black bezel lip and no recessed trough: the acrylic lies level with the painted metal.
   const hoodPivot = new THREE.Group();
   hoodPivot.name = 'Hood_Pivot';
-  hoodPivot.position.set(CREAM_CX, 0.878, -0.094);
+  hoodPivot.position.set(CREAM_CX, 0.888, -0.094);
   typingCoverGroup.add(hoodPivot);
 
   const windowPane = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(CREAM_W - 0.088, 0.004, 0.082)),
+    trackGeo(new THREE.BoxGeometry(WINDOW_W, 0.004, 0.082)),
     matSmokedWindow,
   );
   windowPane.position.set(0, -0.002, 0.040);
   windowPane.renderOrder = 4;
   hoodPivot.add(windowPane);
 
+  // Thin dark gasket line along the window's front edge, kept 1 mm below the top
+  // surface so it reads as a flush seam instead of a raised lip.
   const windowFrameBar = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(CREAM_W - 0.086, 0.006, 0.008)),
+    trackGeo(new THREE.BoxGeometry(WINDOW_W - 0.004, 0.006, 0.008)),
     matCastIron,
   );
-  windowFrameBar.position.set(0, 0.0, 0.080);
+  windowFrameBar.position.set(0, -0.004, 0.080);
   hoodPivot.add(windowFrameBar);
 
   // Dark circular cutout recess + chunky ribbed white/cream MANUAL PLATEN KNOB on left cheek
   // (Matched directly to close-up photo image_758aa5c2.png — thick cream shaft, proud fluted head!)
   const KNOB_Y = PLATEN_Y + 0.016; // 0.838
   const KNOB_Z = PLATEN_Z + 0.010; // -0.088
+  // The knob emerges from the cover flank, so its X follows the flank wall.
+  const knobFlankX = COVER_BASE_X_LEFT + LEFT_SHOULDER.k * (KNOB_Y - COVER_BASE_Y);
 
   const knobCutout = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(0.0175, 0.0175, 0.010, 24)),
     matCastIron,
   );
   knobCutout.rotation.z = Math.PI / 2;
-  knobCutout.position.set(CREAM_X_LEFT - 0.007, KNOB_Y, KNOB_Z);
+  knobCutout.position.set(knobFlankX, KNOB_Y, KNOB_Z);
   upperBody.add(knobCutout);
 
   const platenKnobGroup = new THREE.Group();
   platenKnobGroup.name = 'Manual_Platen_Knob';
-  platenKnobGroup.position.set(CREAM_X_LEFT - 0.038, KNOB_Y, KNOB_Z); // -0.208
+  platenKnobGroup.position.set(knobFlankX - 0.031, KNOB_Y, KNOB_Z);
   upperBody.add(platenKnobGroup);
 
   // Thick cream plastic shaft emerging out of the dark circular hole
