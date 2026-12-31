@@ -4,6 +4,12 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- feat: double-clicking the left RP06 cabinet, the PTR11 paper-tape reader/punch, the RA81 disk drive or either RK05 cartridge drive in the 3D room now flies the camera to that equipment's close-up, the same way a double-click on the PDP-11/70 front panel already opens the panel view
+- test: double-click part-picking regression check (the panel and the four equipment close-ups resolve to their views on the built PDP-11 rack geometry, the PTR11 and the RA81 stay distinguishable inside their shared bay, and the right RP06 keeps the overview)
+- feat: the PDP-11/70 view switcher gains centred close-ups of the left RP06 disk cabinet, the PTR11 paper-tape reader/punch, the RA81 disk drive and the RK05 disk cartridge pair, each framed from the live device bounds so the equipment stays centred and fully in frame on every window aspect
+- test: PDP-11 equipment close-up framing regression check (device centred, bounds inside the frame and filling most of it across window aspects, plus the left RP06 bounds anchored on the left-hand cabinet)
+- change: the two RP06 disk cabinets now flank the five-bay PDP-11/70 suite symmetrically — one on the operator's left and one on the right of the enclosure, both with the same 10 cm gap to the suite side, standing on one depth line just behind the suite front with their front panels facing the room, clear of the LP11 line printer and the ASR33 teletype
+- test: RP06 placement regression check (mirror symmetry about the suite mid-plane, equal side gaps, shared depth line, fronts facing the room, wall clearance, and no overlap with the LP11, the ASR33, terminals, desks, chairs, cabinets and tape library)
 - fix: the VT100 "[digital] VT100" emblem backplate is matte black with no gloss or environment reflections, so the badge stops catching room light like the CRT glass
 - test: VT100 badge backplate regression check (fully rough, non-metallic, no environment reflections, lettering texture mapped, enclosure finishes unchanged)
 - feat: the VT52 and VT100 3D tubes show always-on live CRT effects — phosphor shimmer, high-voltage flicker, horizontal hold micro-jitter, a rolling vertical-hold band and scanline shimmer — driven purely by the render tick, kept out of the flat text mode, reduced on software WebGL and reset to the nominal frame for GLB export
