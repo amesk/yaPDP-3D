@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-import { createServerFloorTexture } from '../pdp11/panelTextures';
+import {
+  createServerFloorNormalTexture,
+  createServerFloorTexture,
+} from '../pdp11/panelTextures';
 import { PANEL_MOUNT_POS } from '../pdp11/rackGeometry';
 import { createRoomCeiling } from './roomCeiling';
 import { createRoomContactShadows } from './roomContactShadows';
@@ -99,6 +102,7 @@ export function createRoomEnvironment(
 
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const floorTex = createServerFloorTexture(maxAniso);
+  const floorNormal = createServerFloorNormalTexture(maxAniso);
   // Wear patches across the raised floor: without them the whole slab shares
   // one roughness and the specular highlight reads as flat plastic.
   const floorRoughness = createRoughnessNoiseTexture(1974, 6, 0.3);
@@ -107,11 +111,13 @@ export function createRoomEnvironment(
   floorGeo.rotateX(-Math.PI / 2);
   const floorMat = new THREE.MeshStandardMaterial({
     map: floorTex,
+    normalMap: floorNormal,
+    normalScale: new THREE.Vector2(0.85, 0.85),
     roughnessMap: floorRoughness,
     color: 0xffffff,
-    // Raised slightly so the noise map averages back to the old 0.72 sheen.
-    roughness: 0.8,
-    metalness: 0.1,
+    // Raised slightly so the noise map averages back to matte-satin HPL sheen.
+    roughness: 0.82,
+    metalness: 0.06,
   });
   const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.position.y = -0.001;
@@ -164,7 +170,7 @@ export function createRoomEnvironment(
       panelSpot.intensity = overheadLightsOn ? 0.85 : 1.15;
       if (softbox) softbox.intensity = overheadLightsOn ? 0.12 : 0.06;
       scene.environmentIntensity = overheadLightsOn ? 0.22 : 0.14;
-      floorMat.color.setHex(overheadLightsOn ? 0x727c8c : 0x5d6775);
+      floorMat.color.setHex(overheadLightsOn ? 0x7b838f : 0x5c6472);
       renderer.toneMappingExposure = overheadLightsOn ? 0.88 : 0.78;
     } else {
       scene.background = studioBg.clone();
@@ -180,10 +186,27 @@ export function createRoomEnvironment(
       panelSpot.intensity = 0;
       if (softbox) softbox.intensity = 0;
       scene.environmentIntensity = overheadLightsOn ? 0.22 : 0.18;
-      floorMat.color.setHex(0x9aa4b2);
+      floorMat.color.setHex(0xb4bcc6);
       renderer.toneMappingExposure = overheadLightsOn ? 0.98 : 0.96;
     }
+    hemi.visible = hemi.intensity > 0;
+    keyLight.visible = keyLight.intensity > 0;
+    rimLight.visible = rimLight.intensity > 0;
+    panelSpot.visible = panelSpot.intensity > 0;
+    if (softbox) softbox.visible = softbox.intensity > 0;
   };
+
+  // Floor, walls, floor grilles and contact shadows are static after construction.
+  const freezeStatic = (root: THREE.Object3D) => {
+    root.traverse((obj) => {
+      obj.updateMatrix();
+      obj.matrixAutoUpdate = false;
+    });
+  };
+  freezeStatic(floor);
+  freezeStatic(walls.group);
+  freezeStatic(floorGrilles.group);
+  freezeStatic(contactShadows.group);
 
   const applyLighting = (mode: LightingMode) => {
     currentMode = mode;
@@ -232,6 +255,7 @@ export function createRoomEnvironment(
     floorGeo.dispose();
     floorMat.dispose();
     floorTex.dispose();
+    floorNormal.dispose();
     floorRoughness.dispose();
     scene.environmentIntensity = 1;
 

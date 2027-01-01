@@ -6,7 +6,7 @@
 
 export type Vec3 = [number, number, number];
 
-export type DeviceId = 'pdp11' | 'asr33' | 'lp11' | 'vt52' | 'vt100';
+export type DeviceId = 'pdp11' | 'asr33' | 'lp11' | 'vt52' | 'vt100' | 'ie15';
 
 export interface DeviceFootprint {
   width: number;
@@ -32,8 +32,8 @@ const DEG = Math.PI / 180;
 export const ROOM_FLOOR_SIZE = 18;
 
 /**
- * Height of the desktop carrying the terminals (VT52 and VT100), so they sit
- * at an ergonomic operator height instead of resting on the room floor.
+ * Height of the desktop carrying the terminals (VT52, VT100 and 15ИЭ-00-013), so
+ * they sit at an ergonomic operator height instead of resting on the room floor.
  * Pure number (no THREE import) because camera presets need the same lift.
  */
 export const DESK_HEIGHT = 0.72;
@@ -202,8 +202,10 @@ export function getCeilingLightLamps(): CeilingLamp[] {
 }
 
 /**
- * Central exhibit is the 4-bay H960 PDP-11/70 suite at the origin.
- * Peripheral devices (ASR33, LP11, VT52, VT100) are arranged around it.
+ * Central exhibit is the 5-bay H960 PDP-11/70 suite at the origin.
+ * Peripheral devices (ASR33, LP11) flank it, and the three terminal desks
+ * form a balanced operator arc facing the racks: VT52 (left), VT100 (center),
+ * and Elektronika 15IE-00-013 (rightmost).
  */
 export const LAYOUT: Record<DeviceId, DevicePlacement> = {
   pdp11: {
@@ -229,16 +231,23 @@ export const LAYOUT: Record<DeviceId, DevicePlacement> = {
   },
   vt52: {
     id: 'vt52',
-    position: [-1.2, 0, 2.55],
-    yaw: 14 * DEG,
+    position: [-1.92, 0, 2.42],
+    yaw: 18 * DEG,
     footprint: { width: 0.95, depth: 0.62 },
     contactShadow: { width: DESK_FOOTPRINT.width + 0.14, depth: DESK_FOOTPRINT.depth + 0.15, opacity: 0.8 },
   },
   vt100: {
     id: 'vt100',
-    position: [1.2, 0, 2.55],
-    yaw: -14 * DEG,
+    position: [0, 0, 2.68],
+    yaw: 0,
     footprint: { width: 0.95, depth: 0.62 },
+    contactShadow: { width: DESK_FOOTPRINT.width + 0.14, depth: DESK_FOOTPRINT.depth + 0.15, opacity: 0.8 },
+  },
+  ie15: {
+    id: 'ie15',
+    position: [1.92, 0, 2.42],
+    yaw: -18 * DEG,
+    footprint: { width: 0.58, depth: 0.64 },
     contactShadow: { width: DESK_FOOTPRINT.width + 0.14, depth: DESK_FOOTPRINT.depth + 0.15, opacity: 0.8 },
   },
 };
@@ -442,6 +451,7 @@ export const ROOM_PROPS: {
   chairs: [
     { position: transformLocalToWorld([0, 0, CHAIR_OFFSET_Z], LAYOUT.vt52), yaw: LAYOUT.vt52.yaw },
     { position: transformLocalToWorld([0, 0, CHAIR_OFFSET_Z], LAYOUT.vt100), yaw: LAYOUT.vt100.yaw },
+    { position: transformLocalToWorld([0, 0, CHAIR_OFFSET_Z], LAYOUT.ie15), yaw: LAYOUT.ie15.yaw },
   ],
   cabinets: [
     // East (right) wall: inward normal points along -X, hence the -90 deg yaw.

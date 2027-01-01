@@ -81,7 +81,7 @@ test('every device and floor prop gets one contact shadow decal', () => {
 });
 
 test('terminal desks carry their terminal and their contact shadow', () => {
-  for (const id of ['vt52', 'vt100'] as DeviceId[]) {
+  for (const id of ['vt52', 'vt100', 'ie15'] as DeviceId[]) {
     const placement = LAYOUT[id];
     assert.ok(
       DESK_FOOTPRINT.width > placement.footprint.width,
@@ -99,17 +99,42 @@ test('terminal desks carry their terminal and their contact shadow', () => {
   }
 });
 
-test('terminal desks do not reach each other', () => {
-  // Desks are yawed, so compare the rotated half extents along the room X axis.
-  const extentX = (id: DeviceId) => {
+test('terminal desks do not reach each other and 15ИЭ-00-013 sits rightmost', () => {
+  assert.ok(
+    LAYOUT.vt52.position[0] < LAYOUT.vt100.position[0] &&
+      LAYOUT.vt100.position[0] < LAYOUT.ie15.position[0],
+    'expected desk order left-to-right: vt52, vt100, ie15',
+  );
+  // Desks are yawed in an arc, so compare rotated half extents along X and Z.
+  const deskAabb = (id: DeviceId) => {
     const placement = LAYOUT[id];
-    return (
+    const hx =
       (DESK_FOOTPRINT.width / 2) * Math.abs(Math.cos(placement.yaw)) +
-      (DESK_FOOTPRINT.depth / 2) * Math.abs(Math.sin(placement.yaw))
-    );
+      (DESK_FOOTPRINT.depth / 2) * Math.abs(Math.sin(placement.yaw));
+    const hz =
+      (DESK_FOOTPRINT.width / 2) * Math.abs(Math.sin(placement.yaw)) +
+      (DESK_FOOTPRINT.depth / 2) * Math.abs(Math.cos(placement.yaw));
+    return {
+      minX: placement.position[0] - hx,
+      maxX: placement.position[0] + hx,
+      minZ: placement.position[2] - hz,
+      maxZ: placement.position[2] + hz,
+    };
   };
-  const gap = Math.abs(LAYOUT.vt100.position[0] - LAYOUT.vt52.position[0]);
-  assert.ok(gap > extentX('vt52') + extentX('vt100'), 'vt52 and vt100 desks overlap');
+  const deskIds: DeviceId[] = ['vt52', 'vt100', 'ie15'];
+  for (let i = 0; i < deskIds.length; i += 1) {
+    for (let j = i + 1; j < deskIds.length; j += 1) {
+      const a = deskAabb(deskIds[i]);
+      const b = deskAabb(deskIds[j]);
+      const overlapX = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+      const overlapZ = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ);
+      assert.equal(
+        overlapX > 0 && overlapZ > 0,
+        false,
+        `${deskIds[i]} and ${deskIds[j]} desks overlap`,
+      );
+    }
+  }
 });
 
 test('local to world transform respects yaw and position', () => {

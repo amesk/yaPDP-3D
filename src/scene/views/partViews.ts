@@ -125,6 +125,28 @@ export const DEVICE_PART_VIEWS: Record<
       view: 'vt100.keyboard',
     },
   ],
+  ie15: [
+    {
+      names: new Set([
+        'IE15_Monitor_Head',
+        'IE15_CRT_Screen',
+        'IE15_CRT_Glass',
+        'IE15_CRT_Bezel',
+      ]),
+      view: 'ie15.screen',
+    },
+    {
+      names: new Set([
+        'IE15_Keyboard',
+        'IE15_Keyboard_Faceplate',
+        'IE15_Keys_Main',
+        'IE15_Keys_Func',
+        'IE15_Keys_Numpad',
+        'IE15_Keys_Cursor',
+      ]),
+      view: 'ie15.keyboard',
+    },
+  ],
 };
 
 /**

@@ -210,7 +210,7 @@ test('desk dressing sits on the terminal desktops inside the desk footprint', ()
   props.setVisible(DEFAULT_ROOM_PROPS);
   const items = groupOf(props, 'deskItems');
 
-  for (const id of ['vt52', 'vt100'] as const) {
+  for (const id of ['vt52', 'vt100', 'ie15'] as const) {
     const anchor = items.children.find((child) => child.name === `DeskItems_${id}`);
     assert.ok(anchor, `missing desk dressing for ${id}`);
 
@@ -243,7 +243,7 @@ test('the desk mug handle forms a vertical grip loop attached to the body', () =
   // Narrowest wall of the 0.032 / 0.036 tapered cylinder.
   const WALL_RADIUS = 0.032;
 
-  for (const id of ['vt52', 'vt100'] as const) {
+  for (const id of ['vt52', 'vt100', 'ie15'] as const) {
     const anchor = items.children.find((child) => child.name === `DeskItems_${id}`);
     assert.ok(anchor, `missing desk dressing for ${id}`);
     const body = namedMeshes(anchor, `DeskMug_Body_${id}`)[0];

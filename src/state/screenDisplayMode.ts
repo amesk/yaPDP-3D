@@ -6,7 +6,7 @@
  */
 export type ScreenDisplayMode = 'crt' | 'text';
 
-export type ScreenDisplayTerminal = 'vt52' | 'vt100';
+export type ScreenDisplayTerminal = 'vt52' | 'vt100' | 'ie15';
 
 /** Minimal storage surface so persistence can be unit tested without a browser. */
 export interface KeyValueStorage {

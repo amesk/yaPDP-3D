@@ -15,6 +15,7 @@ import {
   TAPE_UV_SPAN_M,
   TAPE_WIDTH_M,
 } from './asr33Paper';
+import { batchStaticSubtree } from '../scene/staticBatching';
 
 export type ASR33ControlKind = 'key' | 'rotary' | 'duplex' | 'punch' | 'reader';
 
@@ -2484,6 +2485,39 @@ export function buildASR33Teletype(
   const setPaperStockColor = (hex: string) => {
     pRollMat.color.set(hex);
   };
+
+  // Batch static chassis/frame parts without touching moving mechanisms,
+  // keys, tapes, chads, raycast targets, or named nodes.
+  const dynamicRoots: THREE.Object3D[] = [
+    hoodPivot,
+    readerGatePivot,
+    carriageGroup,
+    typeboxDrum,
+    platenRoller,
+    paperSupplyRoll,
+    ...ribbonSpools,
+    tapeSupplyRoll,
+    bellCup,
+    bellStriker,
+    rotaryKnobPivot,
+    duplexTogglePivot,
+    readerLeverPivot,
+    punchTapeDraped,
+    readerTapeDraped,
+    chadInst,
+    fallingChadInst,
+    ...punchButtons.values(),
+  ];
+  punchButtonHandles.forEach((h) => dynamicRoots.push(h.group));
+  keys.forEach((k) => dynamicRoots.push(k.group));
+
+  const batchResult = batchStaticSubtree(root, {
+    dynamicRoots,
+    dynamicMaterials: [matPunchIndicator, pRollMat],
+    skipMeshes: hitMeshes,
+    freezeMatrices: true,
+  });
+  geos.push(...batchResult.mergedGeometries);
 
   const dispose = () => {
     geos.forEach((g) => g.dispose());

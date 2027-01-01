@@ -24,6 +24,8 @@ export type VT52CameraPreset = 'overview' | 'screen' | 'keyboard';
 
 export type VT100CameraPreset = 'overview' | 'screen' | 'keyboard';
 
+export type IE15CameraPreset = 'overview' | 'screen' | 'keyboard';
+
 export type PDP11PanelMode = 'docked' | 'detached';
 
 export type LightingMode = 'night' | 'studio';
@@ -37,7 +39,8 @@ export type ViewId =
   | `asr33.${ASR33CameraPreset}`
   | `lp11.${LP11CameraPreset}`
   | `vt52.${VT52CameraPreset}`
-  | `vt100.${VT100CameraPreset}`;
+  | `vt100.${VT100CameraPreset}`
+  | `ie15.${IE15CameraPreset}`;
 
 export interface ViewCameraLocal {
   kind: 'local';
@@ -77,7 +80,7 @@ export type CameraSpec =
   | ViewCameraAbsolute
   | ViewCameraRoomFit;
 
-export type DockId = 'pdp11' | 'asr33' | 'lp11' | 'vt52' | 'vt100' | null;
+export type DockId = 'pdp11' | 'asr33' | 'lp11' | 'vt52' | 'vt100' | 'ie15' | null;
 
 export interface ViewDefinition {
   id: ViewId;

@@ -645,6 +645,7 @@ export function createRoomCeiling(maxAniso: number, isSoftwareGl = false): RoomC
     for (const light of lampLights) {
       light.color.setHex(lightColor);
       light.intensity = lightIntensity;
+      light.visible = lightIntensity > 0;
     }
 
     if (!on) {
@@ -720,6 +721,13 @@ export function createRoomCeiling(maxAniso: number, isSoftwareGl = false): RoomC
     // only shows while the camera sits inside the room, under the lamps.
     group.visible = cameraY < level - 0.02;
   };
+
+  // Ceiling geometry is static; only group visibility and emissive/opacity change.
+  group.traverse((obj) => {
+    if (obj === group) return;
+    obj.updateMatrix();
+    obj.matrixAutoUpdate = false;
+  });
 
   const dispose = () => {
     for (const geo of geos) geo.dispose();

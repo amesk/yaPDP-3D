@@ -3,8 +3,14 @@ import { RP06_FOOTPRINT, RP06_RACKS } from '../roomLayout';
 import type { RoomBounds, Vec3 } from '../roomLayout';
 import type { PDP11CameraPreset, PDP11FitCameraPreset } from './types';
 
-/** Forward offset applied to the front panel when it is detached from the rack bay. */
+/** Forward offset applied to the front panel / CPU drawer when extended from Bay 2. */
 export const PANEL_DETACHED_Z_OFFSET = 0.44;
+
+/** Elevated 3/4 right-front view framing the front console, telescoping rails, and hex modules. */
+export const PANEL_DETACHED_CAMERA: PresetCamera = {
+  pos: [BAY_X.cpu + 0.56, 1.24, 1.46],
+  target: [BAY_X.cpu, 0.88, 0.58],
+};
 
 export interface PresetCamera {
   pos: Vec3;

@@ -14,11 +14,12 @@ import { LP11_PRESET_VIEWS } from '../src/scene/views/lp11Presets';
 import { PDP11_FIT_BOUNDS, PDP11_PRESET_VIEWS } from '../src/scene/views/pdp11Presets';
 import { VT52_PRESET_VIEWS } from '../src/scene/views/vt52Presets';
 import { VT100_PRESET_VIEWS } from '../src/scene/views/vt100Presets';
+import { IE15_PRESET_VIEWS } from '../src/scene/views/ie15Presets';
 import { resolveView, VIEW_REGISTRY, VIEW_TREE } from '../src/scene/views/registry';
 import type { ResolvedView, ViewId } from '../src/scene/views/types';
 
 const viewIds = Object.keys(VIEW_REGISTRY) as ViewId[];
-const ALL_DEVICE_IDS = ['pdp11', 'asr33', 'lp11', 'vt52', 'vt100'];
+const ALL_DEVICE_IDS = ['pdp11', 'asr33', 'lp11', 'vt52', 'vt100', 'ie15'];
 const dockedCtx = { aspect: 16 / 9, pdp11PanelMode: 'docked' as const };
 const soloCtx = { aspect: 16 / 9, pdp11PanelMode: 'docked' as const, sceneMode: 'solo' as const };
 
@@ -362,10 +363,11 @@ test('VT100 local presets resolve through the placement transform', () => {
   }
 });
 
-test('VT52 and VT100 presets sit above the desk height', () => {
+test('VT52, VT100 and 15ИЭ-00-013 presets sit above the desk height', () => {
   const suites: Array<[string, Record<string, { pos: number[]; target: number[] }>]> = [
     ['vt52', VT52_PRESET_VIEWS],
     ['vt100', VT100_PRESET_VIEWS],
+    ['ie15', IE15_PRESET_VIEWS],
   ];
   for (const [prefix, presets] of suites) {
     for (const preset of Object.keys(presets)) {
@@ -397,14 +399,47 @@ test('VT100 view group lists all three camera presets and owns the VT100 dock', 
   assert.equal(ids.length, Object.keys(VT100_PRESET_VIEWS).length);
 });
 
-test('detached panel shifts the panel view forward by 0.44 m', () => {
+test('15ИЭ-00-013 local presets resolve through the placement transform', () => {
+  for (const preset of Object.keys(IE15_PRESET_VIEWS) as Array<
+    keyof typeof IE15_PRESET_VIEWS
+  >) {
+    const viewId = `ie15.${preset}` as ViewId;
+    const pose = resolveView(viewId, dockedCtx);
+    const expectedPos = transformLocalToWorld(IE15_PRESET_VIEWS[preset].pos, LAYOUT.ie15);
+    const expectedTarget = transformLocalToWorld(
+      IE15_PRESET_VIEWS[preset].target,
+      LAYOUT.ie15,
+    );
+    assert.deepEqual(pose.pos, expectedPos, `${viewId}: position`);
+    assert.deepEqual(pose.target, expectedTarget, `${viewId}: target`);
+  }
+});
+
+test('15ИЭ-00-013 view group lists all three camera presets and owns the ie15 dock', () => {
+  const group = VIEW_TREE.find((g) => g.id === 'ie15');
+  assert.ok(group, 'ie15 group missing from VIEW_TREE');
+  assert.equal(group.label, '15ИЭ-00-013');
+  assert.equal(group.defaultView, 'ie15.overview');
+  const ids = group.views.map((v) => v.id);
+  for (const preset of Object.keys(IE15_PRESET_VIEWS)) {
+    const id = `ie15.${preset}` as ViewId;
+    assert.ok(ids.includes(id), `${id} missing from ie15 group`);
+    assert.equal(VIEW_REGISTRY[id].uiDock, 'ie15', `${id}: dock`);
+    assert.deepEqual(VIEW_REGISTRY[id].visible, ALL_DEVICE_IDS, `${id}: visible`);
+  }
+  assert.equal(ids.length, Object.keys(IE15_PRESET_VIEWS).length);
+});
+
+test('detached panel uses an elevated 3/4 view framing the extended CPU drawer', () => {
   const docked = resolveView('pdp11.panel', dockedCtx);
   const detached = resolveView('pdp11.panel', {
     aspect: 16 / 9,
     pdp11PanelMode: 'detached',
   });
-  assert.ok(Math.abs(detached.pos[2] - docked.pos[2] - 0.44) < 1e-9);
-  assert.ok(Math.abs(detached.target[2] - docked.target[2] - 0.44) < 1e-9);
+  assert.ok(detached.pos[1] > docked.pos[1] + 0.2, 'camera lifts above the open chassis top');
+  assert.ok(detached.pos[0] > docked.pos[0] + 0.2, 'camera shifts right to reveal telescoping rails');
+  assert.ok(detached.pos[2] > docked.pos[2] + 0.2, 'camera backs up for the extended drawer');
+  assert.ok(detached.target[2] > docked.target[2] + 0.15, 'target shifts forward into the drawer');
 });
 
 test('all resolved views respect OrbitControls distance limits', () => {

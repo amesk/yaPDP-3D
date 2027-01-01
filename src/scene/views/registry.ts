@@ -12,7 +12,7 @@ import {
 } from './asr33Presets';
 import { LP11_PRESET_VIEWS } from './lp11Presets';
 import {
-  PANEL_DETACHED_Z_OFFSET,
+  PANEL_DETACHED_CAMERA,
   PDP11_DEVICE_FIT_DIR,
   PDP11_DEVICE_FIT_MARGIN,
   PDP11_FIT_BOUNDS,
@@ -20,6 +20,7 @@ import {
 } from './pdp11Presets';
 import { VT52_PRESET_VIEWS } from './vt52Presets';
 import { VT100_PRESET_VIEWS } from './vt100Presets';
+import { IE15_PRESET_VIEWS } from './ie15Presets';
 import type {
   ResolvedView,
   ResolveContext,
@@ -84,6 +85,13 @@ function localVt100(
   return { kind: 'local', device: 'vt100', pos: view.pos, target: view.target };
 }
 
+function localIe15(
+  preset: keyof typeof IE15_PRESET_VIEWS,
+): ViewDefinition['camera'] {
+  const view = IE15_PRESET_VIEWS[preset];
+  return { kind: 'local', device: 'ie15', pos: view.pos, target: view.target };
+}
+
 export const VIEW_REGISTRY: Record<ViewId, ViewDefinition> = {
   room: {
     id: 'room',
@@ -92,10 +100,10 @@ export const VIEW_REGISTRY: Record<ViewId, ViewDefinition> = {
     // Standing operator eye level, looking into the room from the open front.
     // A fixed human-height pose keeps the camera under the ceiling instead of
     // lifting it above the tile plane like the old doll-house fit.
-    camera: { kind: 'absolute', pos: [0.35, 1.78, 6.55], target: [0.45, 0.96, 0.2] },
+    camera: { kind: 'absolute', pos: [0.0, 1.82, 7.65], target: [0.0, 0.94, 0.65] },
     fov: DEFAULT_FOV,
     uiDock: null,
-    visible: ['pdp11', 'asr33', 'lp11', 'vt52', 'vt100'],
+    visible: ['pdp11', 'asr33', 'lp11', 'vt52', 'vt100', 'ie15'],
   },
   'pdp11.overview': {
     id: 'pdp11.overview',
@@ -300,9 +308,36 @@ export const VIEW_REGISTRY: Record<ViewId, ViewDefinition> = {
     uiDock: 'vt100',
     visible: ['vt100'],
   },
+  'ie15.overview': {
+    id: 'ie15.overview',
+    label: 'Обзор',
+    group: 'ie15',
+    camera: localIe15('overview'),
+    fov: DEFAULT_FOV,
+    uiDock: 'ie15',
+    visible: ['ie15'],
+  },
+  'ie15.screen': {
+    id: 'ie15.screen',
+    label: 'Экран',
+    group: 'ie15',
+    camera: localIe15('screen'),
+    fov: DEFAULT_FOV,
+    uiDock: 'ie15',
+    visible: ['ie15'],
+  },
+  'ie15.keyboard': {
+    id: 'ie15.keyboard',
+    label: 'Клавиатура',
+    group: 'ie15',
+    camera: localIe15('keyboard'),
+    fov: DEFAULT_FOV,
+    uiDock: 'ie15',
+    visible: ['ie15'],
+  },
 };
 
-const ALL_DEVICE_IDS: DeviceId[] = ['pdp11', 'asr33', 'lp11', 'vt52', 'vt100'];
+const ALL_DEVICE_IDS: DeviceId[] = ['pdp11', 'asr33', 'lp11', 'vt52', 'vt100', 'ie15'];
 
 /**
  * The shared room scene always keeps every device mounted and visible; camera
@@ -376,6 +411,16 @@ export const VIEW_TREE: ViewGroup[] = [
       { id: 'vt100.keyboard', label: 'Клавиатура' },
     ],
   },
+  {
+    id: 'ie15',
+    label: '15ИЭ-00-013',
+    defaultView: 'ie15.overview',
+    views: [
+      { id: 'ie15.overview', label: 'Обзор' },
+      { id: 'ie15.screen', label: 'Экран' },
+      { id: 'ie15.keyboard', label: 'Клавиатура' },
+    ],
+  },
 ];
 
 export function getViewGroupForView(viewId: ViewId): ViewGroup {
@@ -418,14 +463,12 @@ export function resolveView(viewId: ViewId, ctx: ResolveContext): ResolvedView {
 
   if (spec.kind === 'local') {
     const placement = getDevicePlacement(spec.device);
-    const offsetZ =
+    const useDetachedDrawerView =
       spec.device === 'pdp11' &&
       viewId === 'pdp11.panel' &&
-      ctx.pdp11PanelMode === 'detached'
-        ? PANEL_DETACHED_Z_OFFSET
-        : 0;
-    const localPos: Vec3 = [spec.pos[0], spec.pos[1], spec.pos[2] + offsetZ];
-    const localTarget: Vec3 = [spec.target[0], spec.target[1], spec.target[2] + offsetZ];
+      ctx.pdp11PanelMode === 'detached';
+    const localPos: Vec3 = useDetachedDrawerView ? PANEL_DETACHED_CAMERA.pos : spec.pos;
+    const localTarget: Vec3 = useDetachedDrawerView ? PANEL_DETACHED_CAMERA.target : spec.target;
     // In the solo studio scene the device is re-parented to the origin with zero
     // yaw, so the raw local preset already is the final camera pose.
     if (ctx.sceneMode === 'solo') {

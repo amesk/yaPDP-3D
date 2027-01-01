@@ -22,10 +22,12 @@ import { LP11Dock } from './ui/docks/LP11Dock';
 import { RoomDock } from './ui/docks/RoomDock';
 import { VT52Dock } from './ui/docks/VT52Dock';
 import { VT100Dock } from './ui/docks/VT100Dock';
+import { IE15Dock } from './ui/docks/IE15Dock';
 import { useASR33Controller } from './state/useASR33Controller';
 import { useLP11Controller } from './state/useLP11Controller';
 import { useVT52Controller } from './state/useVT52Controller';
 import { useVT100Controller } from './state/useVT100Controller';
+import { useIE15Controller } from './state/useIE15Controller';
 import {
   isTerminalTextOverlayOpen,
   loadScreenDisplayMode,
@@ -108,6 +110,7 @@ export default function App() {
   >(() => ({
     vt52: loadScreenDisplayMode('vt52'),
     vt100: loadScreenDisplayMode('vt100'),
+    ie15: loadScreenDisplayMode('ie15'),
   }));
   const [exportingKind, setExportingKind] = useState<'suite' | 'panel' | 'room' | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
@@ -159,6 +162,7 @@ export default function App() {
   const lp11Enabled = view.startsWith('lp11.');
   const vt52Enabled = view.startsWith('vt52.');
   const vt100Enabled = view.startsWith('vt100.');
+  const ie15Enabled = view.startsWith('ie15.');
 
   // The flat text overlay follows the remembered mode of the active terminal,
   // so returning to the terminal screen reopens the last chosen presentation.
@@ -167,7 +171,9 @@ export default function App() {
     ? 'vt52'
     : vt100Enabled
       ? 'vt100'
-      : null;
+      : ie15Enabled
+        ? 'ie15'
+        : null;
   const activeScreenMode: ScreenDisplayMode = activeTerminal ? screenMode[activeTerminal] : 'crt';
   const terminalTextMode = activeTerminal !== null && activeScreenMode === 'text';
   const terminalTextOpen = isTerminalTextOverlayOpen(view, activeTerminal, activeScreenMode);
@@ -216,6 +222,13 @@ export default function App() {
   // DEC VT100 terminal state machine (keyboard capture only on VT100 views).
   const vt100 = useVT100Controller({
     enabled: vt100Enabled,
+    visualRef: viewportRef,
+    globalSoundEnabled: soundEnabled,
+  });
+
+  // Soviet Elektronika 15IE-00-013 terminal state machine (keyboard capture only on IE15 views).
+  const ie15 = useIE15Controller({
+    enabled: ie15Enabled,
     visualRef: viewportRef,
     globalSoundEnabled: soundEnabled,
   });
@@ -336,7 +349,8 @@ export default function App() {
         !e.metaKey &&
         activeDock !== 'asr33' &&
         activeDock !== 'vt52' &&
-        activeDock !== 'vt100'
+        activeDock !== 'vt100' &&
+        activeDock !== 'ie15'
       ) {
         setDockOpen((v) => !v);
       } else if (e.code === 'Space' && activeDock === 'pdp11') {
@@ -461,6 +475,18 @@ export default function App() {
           onKeyDown: vt100.handle3DKeyDown,
           onKeyUp: vt100.handle3DKeyUp,
         }}
+        ie15State={{
+          terminal: ie15.terminal,
+          phosphor: ie15.phosphor,
+          showGridGuide: ie15.showGridGuide,
+          indicators: ie15.indicators,
+          powerOn: ie15.powerOn,
+          brightness: ie15.brightness,
+        }}
+        ie15Callbacks={{
+          onKeyDown: ie15.handle3DKeyDown,
+          onKeyUp: ie15.handle3DKeyUp,
+        }}
       />
 
       {/* Top bar under the same curtain as the bottom docks: the row of views,
@@ -575,6 +601,19 @@ export default function App() {
             >
               <Download className="w-3.5 h-3.5" />
               <span>{vt100.exporting ? 'Сборка…' : 'GLB VT100'}</span>
+            </button>
+          ) : ie15Enabled ? (
+            <button
+              type="button"
+              onClick={() => {
+                void ie15.handleExportGlb();
+              }}
+              disabled={ie15.exporting}
+              title="Экспортировать Электроника 15ИЭ-00-013 в GLB"
+              className="flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-semibold rounded-md bg-[#d5cdba] text-[#191815] hover:bg-[#e5decb] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{ie15.exporting ? 'Сборка…' : 'GLB 15ИЭ'}</span>
             </button>
           ) : (
             <>
@@ -918,6 +957,10 @@ export default function App() {
         <VT100Dock ctrl={vt100} dockOpen={dockOpen} onToggleDock={() => setDockOpen((v) => !v)} />
       )}
 
+      {activeDock === 'ie15' && (
+        <IE15Dock ctrl={ie15} dockOpen={dockOpen} onToggleDock={() => setDockOpen((v) => !v)} />
+      )}
+
       {terminalTextOpen && vt52Enabled && (
         <TerminalTextOverlay
           title="DEC VT52"
@@ -940,6 +983,19 @@ export default function App() {
           showGridGuide={vt100.showGridGuide}
           onInputChange={vt100.handleTerminalInputChange}
           onInputKeyDown={vt100.handleTerminalInputKeyDown}
+          onClose={handleCloseTerminalText}
+        />
+      )}
+
+      {terminalTextOpen && ie15Enabled && (
+        <TerminalTextOverlay
+          title="Электроника 15ИЭ-00-013"
+          terminal={ie15.terminal}
+          inputText={ie15.inputText}
+          phosphor={ie15.phosphor}
+          showGridGuide={ie15.showGridGuide}
+          onInputChange={ie15.handleTerminalInputChange}
+          onInputKeyDown={ie15.handleTerminalInputKeyDown}
           onClose={handleCloseTerminalText}
         />
       )}

@@ -570,16 +570,19 @@ export function createCrinkleTextures(): {
   return { colorMap, bumpMap };
 }
 
-/** 1970s computer-room raised floor tiles */
+/**
+ * Raised-floor tile albedo texture: authentic 1970s / Soviet computing-center
+ * light grey-beige anti-static HPL terrazzo panels (2x2 tiles per repeat,
+ * matching roomFloorGrilles alignment), dark vinyl edge trims and subtle
+ * per-tile shade variation.
+ */
 export function createServerFloorTexture(maxAniso: number): THREE.CanvasTexture {
-  const size = 512;
+  const size = 1024;
+  const tile = size / 2;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const ctx = c.getContext('2d')!;
-
-  ctx.fillStyle = '#2d333b';
-  ctx.fillRect(0, 0, size, size);
 
   let seed = 701170;
   const rand = () => {
@@ -587,32 +590,170 @@ export function createServerFloorTexture(maxAniso: number): THREE.CanvasTexture 
     return seed / 4294967296;
   };
 
-  for (let i = 0; i < 7500; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const s = 1 + rand() * 2.1;
-    const v = rand();
-    ctx.fillStyle =
-      v < 0.35
-        ? 'rgba(210,215,222,0.045)'
-        : v < 0.72
-          ? 'rgba(15,18,22,0.09)'
-          : 'rgba(155,148,136,0.04)';
-    ctx.fillRect(x, y, s, s);
+  // Subtle shade variation across the 4 removable panels in each repeat block.
+  const panelTones = ['#9a9b93', '#92948e', '#96968d', '#8f928d'];
+  for (let ty = 0; ty < 2; ty += 1) {
+    for (let tx = 0; tx < 2; tx += 1) {
+      const x0 = tx * tile;
+      const y0 = ty * tile;
+      ctx.fillStyle = panelTones[ty * 2 + tx];
+      ctx.fillRect(x0, y0, tile, tile);
+
+      // Faint inner vignette so each removable panel seats into its trim frame.
+      const g = ctx.createRadialGradient(
+        x0 + tile * 0.5,
+        y0 + tile * 0.5,
+        tile * 0.25,
+        x0 + tile * 0.5,
+        y0 + tile * 0.5,
+        tile * 0.72,
+      );
+      g.addColorStop(0, 'rgba(255,253,246,0.06)');
+      g.addColorStop(1, 'rgba(28,32,36,0.11)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x0, y0, tile, tile);
+    }
   }
 
-  ctx.strokeStyle = 'rgba(10, 12, 16, 0.55)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(0, 0, size, size);
-  ctx.beginPath();
-  ctx.moveTo(size / 2, 0);
-  ctx.lineTo(size / 2, size);
-  ctx.moveTo(0, size / 2);
-  ctx.lineTo(size, size / 2);
-  ctx.stroke();
+  // Broad mottled HPL / linoleum variation (soft mineral patches).
+  for (let i = 0; i < 420; i += 1) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 8 + rand() * 24;
+    ctx.fillStyle =
+      rand() < 0.5 ? 'rgba(235,232,222,0.045)' : 'rgba(58,60,56,0.045)';
+    ctx.fillRect(x - r * 0.5, y - r * 0.5, r, r);
+  }
+
+  // Layered anti-static terrazzo / quartz speckle characteristic of classic
+  // computing-center floor tiles.
+  for (let i = 0; i < 28000; i += 1) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const s = 1 + rand() * 3.0;
+    const v = rand();
+    if (v < 0.34) {
+      ctx.fillStyle = 'rgba(238,236,228,0.22)';
+    } else if (v < 0.62) {
+      ctx.fillStyle = 'rgba(52,55,58,0.22)';
+    } else if (v < 0.84) {
+      ctx.fillStyle = 'rgba(136,126,112,0.18)';
+    } else {
+      ctx.fillStyle = 'rgba(24,26,29,0.26)';
+    }
+    ctx.fillRect(x, y, s, s * (0.7 + rand() * 0.6));
+  }
+
+  // Crisp bevel highlights, dark neoprene/vinyl trim frames, and recessed joints
+  // strictly aligned to the 2x2 grid (tile boundaries at 0, size/2, size).
+  for (let ty = 0; ty < 2; ty += 1) {
+    for (let tx = 0; tx < 2; tx += 1) {
+      const x0 = tx * tile;
+      const y0 = ty * tile;
+
+      // Subtle inner chamfer catch-line around the tile face.
+      ctx.strokeStyle = 'rgba(238,236,226,0.28)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x0 + 8.5, y0 + 8.5, tile - 17, tile - 17);
+
+      // Dark vinyl/neoprene perimeter trim framing each removable panel.
+      ctx.strokeStyle = 'rgba(34,37,42,0.88)';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(x0 + 4.5, y0 + 4.5, tile - 9, tile - 9);
+
+      // Deep shadowed gap between neighbouring tiles.
+      ctx.strokeStyle = 'rgba(10,12,15,0.96)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(x0, y0, tile, tile);
+    }
+  }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(12, 12);
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/**
+ * Matching tangent-space normal map for the 2x2 raised-floor tile texture:
+ * deep recessed joints, slightly sunken neoprene edge trims, chamfered lips,
+ * subtle per-tile height variance, and pebbled HPL surface micro-relief.
+ */
+export function createServerFloorNormalTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 512;
+  const tile = size / 2;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+
+  if (ctx && typeof ctx.createImageData === 'function') {
+    const height = new Float32Array(size * size);
+
+    // Deterministic hash noise for seamless pebbled anti-static grain.
+    const hash = (ix: number, iy: number): number => {
+      let n = (ix * 374761393 + iy * 668265263) ^ 0x5bf03635;
+      n = (n ^ (n >>> 13)) * 1274126177;
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+    };
+
+    const panelHeights = [0.0, -0.06, 0.04, -0.02];
+    for (let y = 0; y < size; y += 1) {
+      const ty = Math.floor(y / tile);
+      const ly = y - ty * tile;
+      const dy = Math.min(ly, tile - 1 - ly);
+      for (let x = 0; x < size; x += 1) {
+        const tx = Math.floor(x / tile);
+        const lx = x - tx * tile;
+        const dx = Math.min(lx, tile - 1 - lx);
+        const edge = Math.min(dx, dy);
+
+        let h = 1.0 + panelHeights[ty * 2 + tx];
+        if (edge < 1.5) {
+          h = 0.0; // deep open seam between tiles
+        } else if (edge < 4.5) {
+          h = 0.42; // recessed neoprene/vinyl trim band
+        } else if (edge < 7.5) {
+          const t = (edge - 4.5) / 3.0;
+          h = 0.42 + t * (0.58 + panelHeights[ty * 2 + tx]); // crisp chamfer lip
+        }
+
+        // Two-octave pebble relief (stronger on the panel face than in the seam).
+        const fine = (hash(x, y) - 0.5) * 0.16;
+        const coarse = (hash(x >> 1, y >> 1) - 0.5) * 0.14;
+        const faceMask = edge < 4.5 ? 0.15 : 1.0;
+        height[y * size + x] = h + (fine + coarse) * faceMask;
+      }
+    }
+
+    const img = ctx.createImageData(size, size);
+    const strength = 2.6;
+    for (let y = 0; y < size; y += 1) {
+      const ym = (y - 1 + size) % size;
+      const yp = (y + 1) % size;
+      for (let x = 0; x < size; x += 1) {
+        const xm = (x - 1 + size) % size;
+        const xp = (x + 1) % size;
+        const dX = (height[y * size + xp] - height[y * size + xm]) * strength;
+        const dY = (height[yp * size + x] - height[ym * size + x]) * strength;
+        const nx = -dX;
+        const ny = -dY;
+        const nz = 1.0;
+        const inv = 1.0 / Math.hypot(nx, ny, nz);
+        const idx = (y * size + x) * 4;
+        img.data[idx] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+        img.data[idx + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+        img.data[idx + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255);
+        img.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.NoColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(12, 12);
   tex.anisotropy = maxAniso;

@@ -1,6 +1,6 @@
 import { TerminalState, VT_COLS, VT_ROWS } from './terminalBuffer';
 
-export type PhosphorType = 'p4-white' | 'p31-green' | 'p3-amber';
+export type PhosphorType = 'p4-white' | 'p31-green' | 'p3-amber' | 'ie15-green';
 
 export interface PhosphorPalette {
   id: PhosphorType;
@@ -52,6 +52,19 @@ export const PHOSPHORS: Record<PhosphorType, PhosphorPalette> = {
     cursorBg: '#ffcc66',
     cursorFg: '#1c1002',
     scanlineAlpha: 0.16,
+  },
+  'ie15-green': {
+    id: 'ie15-green',
+    label: 'Зелёный 31ЛМ7И',
+    // Authentic muted sage-green Soviet CRT phosphor background matching photos 1, 3 & 5.
+    bgInner: '#1e3322',
+    bgOuter: '#0d1910',
+    fg: '#7dff8b',
+    glow: 'rgba(105, 255, 122, 0.50)',
+    dimGrid: 'rgba(120, 255, 140, 0.09)',
+    cursorBg: '#92ffa0',
+    cursorFg: '#0b190d',
+    scanlineAlpha: 0.15,
   },
 };
 

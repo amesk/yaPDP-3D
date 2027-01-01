@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   createContactShadowTexture,
   createCrinkleTextures,
@@ -552,7 +553,13 @@ export function buildPDP11RackSuite(maxAniso: number, isSoftwareGl: boolean): PD
   };
 
   /** Builds one H960 cabinet structural shell with authentic anti-tip front stabilizer skis */
-  const buildCabinetShell = (bayIndex: number, bayX: number, subtitle: string, showBrand: boolean) => {
+  const buildCabinetShell = (
+    bayIndex: number,
+    bayX: number,
+    subtitle: string,
+    showBrand: boolean,
+    aperture?: { yMin: number; yMax: number; cavityDepth: number },
+  ) => {
     const bay = new THREE.Group();
     bay.name = `H960_Bay_${bayIndex}`;
     bay.position.set(bayX, 0, 0);
@@ -575,14 +582,75 @@ export function buildPDP11RackSuite(maxAniso: number, isSoftwareGl: boolean): PD
       bay.add(ski);
     });
 
-    const body = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(H960_BAY_W - 0.024, bodyH, H960_DEPTH - 0.032)),
-      sideDarkMat,
-    );
-    body.position.set(0, footH + bodyH / 2, -0.016);
-    body.castShadow = true;
-    body.receiveShadow = true;
-    bay.add(body);
+    const bodyW = H960_BAY_W - 0.024;
+    const bodyD = H960_DEPTH - 0.032;
+    const bodyZ = -0.016;
+    const bodyFrontZ = bodyZ + bodyD / 2; // +0.348
+    const bodyBackZ = bodyZ - bodyD / 2; // -0.380
+    const bodyTopY = footH + bodyH;
+
+    if (!aperture) {
+      const body = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(bodyW, bodyH, bodyD)),
+        sideDarkMat,
+      );
+      body.position.set(0, footH + bodyH / 2, bodyZ);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      bay.add(body);
+    } else {
+      // Split Bay 2 cabinet body around a genuine open recessed CPU drawer cavity
+      const upperH = bodyTopY - aperture.yMax;
+      if (upperH > 0.001) {
+        const upperBody = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(bodyW, upperH, bodyD)),
+          sideDarkMat,
+        );
+        upperBody.position.set(0, aperture.yMax + upperH / 2, bodyZ);
+        upperBody.castShadow = true;
+        upperBody.receiveShadow = true;
+        bay.add(upperBody);
+      }
+
+      const lowerH = aperture.yMin - footH;
+      if (lowerH > 0.001) {
+        const lowerBody = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(bodyW, lowerH, bodyD)),
+          sideDarkMat,
+        );
+        lowerBody.position.set(0, footH + lowerH / 2, bodyZ);
+        lowerBody.castShadow = true;
+        lowerBody.receiveShadow = true;
+        bay.add(lowerBody);
+      }
+
+      const apH = aperture.yMax - aperture.yMin;
+      const apMidY = (aperture.yMin + aperture.yMax) / 2;
+      const cavBackZ = bodyFrontZ - aperture.cavityDepth;
+      const rearD = cavBackZ - bodyBackZ;
+      if (rearD > 0.001) {
+        const rearBlock = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(bodyW, apH, rearD)),
+          sideDarkMat,
+        );
+        rearBlock.position.set(0, apMidY, bodyBackZ + rearD / 2);
+        rearBlock.castShadow = true;
+        rearBlock.receiveShadow = true;
+        bay.add(rearBlock);
+      }
+
+      // Recessed inner side walls sealing the open bay cavity on left & right
+      const wallT = 0.020;
+      [-bodyW / 2 + wallT / 2, bodyW / 2 - wallT / 2].forEach((wx) => {
+        const sideWall = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(wallT, apH, aperture.cavityDepth)),
+          cavityMat,
+        );
+        sideWall.position.set(wx, apMidY, cavBackZ + aperture.cavityDepth / 2);
+        sideWall.receiveShadow = true;
+        bay.add(sideWall);
+      });
+    }
 
     // Outer cream/putty end panels only on bay 0 (left) and bay 3 (right), recessed behind corner rails
     if (bayIndex === 0) {
@@ -1616,41 +1684,88 @@ export function buildPDP11RackSuite(maxAniso: number, isSoftwareGl: boolean): PD
   // =========================================================================
   // BAY 2 (CENTER-RIGHT): HERO PDP-11/70 CPU BAY (Flush Detachable Panel!)
   // =========================================================================
-  const cpuBay = buildCabinetShell(2, BAY_X.cpu, 'PDP-11/70 CPU', true);
+  const cpuBay = buildCabinetShell(2, BAY_X.cpu, 'PDP-11/70 CPU', true, {
+    yMin: PANEL_MOUNT_POS.y - PANEL_OUTER_H / 2,
+    yMax: PANEL_MOUNT_POS.y + PANEL_OUTER_H / 2,
+    cavityDepth: 0.26,
+  });
 
   addBlankPanel(cpuBay, 1.56, 0.39);
   addLouverPanel(cpuBay, 1.24, 0.21, 9);
 
   // Recessed interior bay cavity aligned directly at world PANEL_MOUNT_POS
+  // Cavity spans local z ∈ [-0.246, +0.014] (world z ∈ [+0.088, +0.348])
   const mountBay = new THREE.Group();
   mountBay.name = 'Panel_Mount_Cavity';
   mountBay.position.set(0, PANEL_MOUNT_POS.y, PANEL_MOUNT_POS.z);
   cpuBay.add(mountBay);
 
+  // Deep rear lining plate inside open cavity (z = -0.240, clear of rearBlock at -0.246)
   const cavityBack = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(PANEL_OUTER_W - 0.004, PANEL_OUTER_H + 0.004, 0.012)),
+    trackGeo(new THREE.BoxGeometry(0.492, PANEL_OUTER_H - 0.008, 0.008)),
     cavityMat,
   );
-  cavityBack.position.set(0, 0, -0.128);
+  cavityBack.position.set(0, 0, -0.240);
   mountBay.add(cavityBack);
 
-  [-0.228, 0.228].forEach((rx) => {
+  // Fixed inner RETMA 19" mounting rails & horizontal chassis support angles (clear of drawer slides at ±0.230)
+  [-0.240, 0.240].forEach((rx) => {
     const rail = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.018, PANEL_OUTER_H, 0.095)),
+      trackGeo(new THREE.BoxGeometry(0.014, PANEL_OUTER_H - 0.016, 0.244)),
       steelRailMat,
     );
-    rail.position.set(rx, 0, -0.068);
+    rail.position.set(rx, 0, -0.114);
     mountBay.add(rail);
   });
 
-  [-0.105, 0.095].forEach((cx) => {
-    const ribbon = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.056, 0.145, 0.004)),
-      trackMat(new THREE.MeshStandardMaterial({ color: 0x6f7680, roughness: 0.72, metalness: 0.08 })),
+  // Upper & lower horizontal structural cross-bars framing the rear power bay
+  [-0.092, 0.092].forEach((by) => {
+    const brace = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.454, 0.014, 0.018)),
+      steelRailMat,
     );
-    ribbon.position.set(cx, -0.03, -0.098);
-    ribbon.rotation.x = 0.14;
-    mountBay.add(ribbon);
+    brace.position.set(0, by, -0.224);
+    mountBay.add(brace);
+  });
+
+  // Recessed H744 / H765 rack power distribution terminal block & copper bus strip
+  const pwrBox = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.18, 0.145, 0.036)),
+    sideDarkMat,
+  );
+  pwrBox.position.set(0.125, -0.004, -0.218);
+  mountBay.add(pwrBox);
+
+  const busCopperMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xc58246, roughness: 0.32, metalness: 0.86 }),
+  );
+  const rearBusBar = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.14, 0.014, 0.008)),
+    busCopperMat,
+  );
+  rearBusBar.position.set(0.125, 0.038, -0.195);
+  mountBay.add(rearBusBar);
+
+  // Left-side rear UNIBUS / MASSBUS bulkhead connector panel (distinct from dark back)
+  const unibusPlate = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.22, 0.155, 0.014)),
+    aluminumMat,
+  );
+  unibusPlate.position.set(-0.095, 0, -0.230);
+  mountBay.add(unibusPlate);
+
+  // Twin thick flexible gray UNIBUS / power harness bundles running right into the back of the extended drawer
+  const harnessMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x6f7680, roughness: 0.72, metalness: 0.08 }),
+  );
+  [-0.12, -0.06, 0.09].forEach((cx, ci) => {
+    const cableCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(cx, ci === 2 ? -0.03 : 0.02, -0.215),
+      new THREE.Vector3(cx * 0.9, -0.055, -0.115),
+      new THREE.Vector3(cx * 0.85, -0.042, 0.004),
+    ]);
+    const tubeGeo = trackGeo(new THREE.TubeGeometry(cableCurve, 12, ci === 2 ? 0.009 : 0.007, 6, false));
+    mountBay.add(new THREE.Mesh(tubeGeo, ci === 2 ? darkHubMat : harnessMat));
   });
 
   addBlankPanel(cpuBay, 0.54, 0.34);
@@ -1710,12 +1825,13 @@ export function buildPDP11RackSuite(maxAniso: number, isSoftwareGl: boolean): PD
     const h = 0.33;
     const frontZ = 0.02;
 
-    // Closed rear dark enclosure backing every recessed strip & groove.
+    // Closed rear dark enclosure backing every recessed strip & groove,
+    // terminating cleanly at z = 0 and inset in X/Y to avoid coplanar edges with putty panels.
     const backing = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(w, h, 0.024)),
+      trackGeo(new THREE.BoxGeometry(w - 0.004, h - 0.004, 0.018)),
       cavityMat,
     );
-    backing.position.set(0, 0, -0.006);
+    backing.position.set(0, 0, -0.009);
     drive.add(backing);
 
     // Sculpted upper overhanging top-load lid fascia (slightly proud at z = +0.022).
@@ -1806,10 +1922,10 @@ export function buildPDP11RackSuite(maxAniso: number, isSoftwareGl: boolean): PD
     );
     handleRightCheek.position.set(w / 2 - 0.008, -0.103, 0.01);
     const handleRecessBack = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(w - 0.032, 0.03, 0.004)),
+      trackGeo(new THREE.BoxGeometry(w - 0.032, 0.03, 0.006)),
       darkHubMat,
     );
-    handleRecessBack.position.set(0, -0.103, 0.004);
+    handleRecessBack.position.set(0, -0.103, 0.003);
     const handleMetalLip = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(w - 0.036, 0.006, 0.008)),
       aluminumMat,
@@ -1824,10 +1940,10 @@ export function buildPDP11RackSuite(maxAniso: number, isSoftwareGl: boolean): PD
     );
     lowerSkirt.position.set(0, -0.13, 0.01);
     const ventBack = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(w - 0.032, 0.016, 0.004)),
+      trackGeo(new THREE.BoxGeometry(w - 0.032, 0.016, 0.007)),
       darkHubMat,
     );
-    ventBack.position.set(0, -0.15, 0.005);
+    ventBack.position.set(0, -0.15, 0.0035);
     const ventLouver = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(w - 0.034, 0.004, 0.008)),
       steelRailMat,
@@ -2417,6 +2533,183 @@ export function buildPDP11RackSuite(maxAniso: number, isSoftwareGl: boolean): PD
       }
     }
   };
+
+  // --- Safe zero-loss batching: deduplicate identical static materials,
+  // merge static sibling meshes sharing the same material/flags, and freeze
+  // static local matrices. Animated groups, named meshes, and power/activity
+  // materials are strictly excluded so motion, picking, and indicators stay 1:1.
+  const dynamicMats = new Set<THREE.Material>(marqueeMats);
+  indicatorEntries.forEach(({ mat, haloMat }) => {
+    dynamicMats.add(mat);
+    if (haloMat) dynamicMats.add(haloMat);
+  });
+  activityButtons.forEach(({ mat, haloMat }) => {
+    dynamicMats.add(mat);
+    dynamicMats.add(haloMat);
+  });
+
+  const dynamicRoots = new Set<THREE.Object3D>([
+    ...tu56Reels,
+    ...te16Reels,
+    ...te16VacLoops,
+    ...ptr11Reels,
+    ...rp06Packs,
+  ]);
+  const isInsideDynamic = (obj: THREE.Object3D): boolean => {
+    let cur: THREE.Object3D | null = obj;
+    while (cur && cur !== root) {
+      if (dynamicRoots.has(cur)) return true;
+      cur = cur.parent;
+    }
+    return false;
+  };
+
+  const materialKey = (mat: THREE.Material): string | null => {
+    if (dynamicMats.has(mat)) return null;
+    if (mat.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return null;
+    const base = [
+      mat.type,
+      mat.transparent ? 1 : 0,
+      mat.opacity.toFixed(4),
+      mat.depthWrite ? 1 : 0,
+      mat.depthTest ? 1 : 0,
+      mat.side,
+      mat.blending,
+      mat.alphaTest.toFixed(4),
+      mat.polygonOffset ? 1 : 0,
+      mat.polygonOffsetFactor,
+      mat.polygonOffsetUnits,
+      mat.vertexColors ? 1 : 0,
+      mat.visible ? 1 : 0,
+    ];
+    if (mat instanceof THREE.MeshBasicMaterial) {
+      base.push(
+        mat.color.getHexString(),
+        mat.map?.uuid ?? '',
+        mat.alphaMap?.uuid ?? '',
+        mat.toneMapped ? 1 : 0,
+        mat.fog ? 1 : 0,
+      );
+      return base.join('|');
+    }
+    if (mat instanceof THREE.MeshStandardMaterial) {
+      base.push(
+        mat.color.getHexString(),
+        mat.emissive.getHexString(),
+        mat.emissiveIntensity.toFixed(4),
+        mat.roughness.toFixed(4),
+        mat.metalness.toFixed(4),
+        mat.envMapIntensity.toFixed(4),
+        mat.flatShading ? 1 : 0,
+        mat.wireframe ? 1 : 0,
+        mat.bumpScale.toFixed(4),
+        mat.normalScale.x.toFixed(4),
+        mat.normalScale.y.toFixed(4),
+        mat.map?.uuid ?? '',
+        mat.normalMap?.uuid ?? '',
+        mat.roughnessMap?.uuid ?? '',
+        mat.metalnessMap?.uuid ?? '',
+        mat.bumpMap?.uuid ?? '',
+        mat.emissiveMap?.uuid ?? '',
+        mat.alphaMap?.uuid ?? '',
+      );
+      if (mat instanceof THREE.MeshPhysicalMaterial) {
+        base.push(
+          mat.clearcoat.toFixed(4),
+          mat.clearcoatRoughness.toFixed(4),
+          mat.transmission.toFixed(4),
+          mat.ior.toFixed(4),
+          mat.thickness.toFixed(4),
+          mat.reflectivity.toFixed(4),
+          mat.specularIntensity.toFixed(4),
+          mat.specularColor.getHexString(),
+          mat.attenuationColor.getHexString(),
+          mat.attenuationDistance,
+        );
+      }
+      return base.join('|');
+    }
+    return null;
+  };
+
+  const canonicalMats = new Map<string, THREE.Material>();
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh) || Array.isArray(obj.material)) return;
+    if (isInsideDynamic(obj)) return;
+    const key = materialKey(obj.material);
+    if (!key) return;
+    const existing = canonicalMats.get(key);
+    if (existing) {
+      obj.material = existing;
+    } else {
+      canonicalMats.set(key, obj.material);
+    }
+  });
+
+  // Merge static unnamed sibling meshes sharing identical material and render flags.
+  const groupsToBatch: THREE.Object3D[] = [];
+  root.traverse((obj) => {
+    if (obj.children.length > 1 && !isInsideDynamic(obj)) {
+      groupsToBatch.push(obj);
+    }
+  });
+  for (const parent of groupsToBatch) {
+    const buckets = new Map<string, THREE.Mesh[]>();
+    for (const child of parent.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      if (child instanceof THREE.InstancedMesh) continue;
+      if (child.children.length > 0 || child.name !== '' || !child.visible) continue;
+      if (isInsideDynamic(child) || Array.isArray(child.material)) continue;
+      const attrSig = Object.keys(child.geometry.attributes).sort().join(',');
+      if (!attrSig) continue;
+      const key = [
+        child.material.uuid,
+        child.castShadow ? 1 : 0,
+        child.receiveShadow ? 1 : 0,
+        child.renderOrder,
+        child.layers.mask,
+        child.frustumCulled ? 1 : 0,
+        attrSig,
+      ].join('|');
+      let list = buckets.get(key);
+      if (!list) {
+        list = [];
+        buckets.set(key, list);
+      }
+      list.push(child);
+    }
+    for (const list of buckets.values()) {
+      if (list.length < 2) continue;
+      const sample = list[0];
+      const prepared: THREE.BufferGeometry[] = [];
+      for (const m of list) {
+        m.updateMatrix();
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        g.applyMatrix4(m.matrix);
+        prepared.push(g);
+      }
+      const merged = mergeGeometries(prepared, false);
+      prepared.forEach((g) => g.dispose());
+      if (!merged) continue;
+      merged.computeBoundingSphere();
+      geometries.push(merged);
+      const batched = new THREE.Mesh(merged, sample.material);
+      batched.castShadow = sample.castShadow;
+      batched.receiveShadow = sample.receiveShadow;
+      batched.renderOrder = sample.renderOrder;
+      batched.layers.mask = sample.layers.mask;
+      batched.frustumCulled = sample.frustumCulled;
+      list.forEach((m) => parent.remove(m));
+      parent.add(batched);
+    }
+  }
+
+  // Freeze local matrices on all static nodes inside the rack suite.
+  root.traverse((obj) => {
+    if (obj === root || isInsideDynamic(obj)) return;
+    obj.updateMatrix();
+    obj.matrixAutoUpdate = false;
+  });
 
   const dispose = () => {
     geometries.forEach((g) => g.dispose());

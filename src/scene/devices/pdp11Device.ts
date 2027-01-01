@@ -58,6 +58,7 @@ export function createPDP11Device(params: PDP11DeviceParams): PDP11Device {
     desiredPanelPos.copy(PANEL_MOUNT_POS);
     if (mode === 'detached') {
       desiredPanelPos.z += PANEL_DETACHED_Z_OFFSET;
+      panel.cpuDrawerRoot.visible = true;
     }
   };
   applyPanelMode(params.panelMode);
@@ -93,6 +94,10 @@ export function createPDP11Device(params: PDP11DeviceParams): PDP11Device {
         );
       }
     }
+
+    panel.cpuDrawerRoot.visible =
+      panel.root.position.z - PANEL_MOUNT_POS.z > 0.002 ||
+      desiredPanelPos.z - PANEL_MOUNT_POS.z > 0.002;
 
     panel.stepAnimations(dt, instant);
     racks.stepPeripherals(dt, lastState.keylock !== 'OFF', lastState.running);

@@ -24,7 +24,8 @@ export function ViewNavBar({
   onToggleTerminalText,
 }: ViewNavBarProps) {
   const activeGroup = getViewGroupForView(view);
-  const supportsTextMode = activeGroup.id === 'vt52' || activeGroup.id === 'vt100';
+  const supportsTextMode =
+    activeGroup.id === 'vt52' || activeGroup.id === 'vt100' || activeGroup.id === 'ie15';
 
   return (
     <nav
@@ -53,7 +54,9 @@ export function ViewNavBar({
             const isAfterKeyboard =
               supportsTextMode &&
               onToggleTerminalText &&
-              (item.id === 'vt52.keyboard' || item.id === 'vt100.keyboard');
+              (item.id === 'vt52.keyboard' ||
+                item.id === 'vt100.keyboard' ||
+                item.id === 'ie15.keyboard');
             const isActive = view === item.id;
 
             return (

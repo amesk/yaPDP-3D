@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-import { createServerFloorTexture } from '../pdp11/panelTextures';
+import {
+  createServerFloorNormalTexture,
+  createServerFloorTexture,
+} from '../pdp11/panelTextures';
 import type { LightingMode } from './views/types';
 
 export interface SoloEnvironmentApi {
@@ -80,17 +83,23 @@ export function createSoloEnvironment(
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const floorTex = createServerFloorTexture(maxAniso);
   floorTex.repeat.set(SOLO_FLOOR_SIZE / FLOOR_TILE_PERIOD, SOLO_FLOOR_SIZE / FLOOR_TILE_PERIOD);
+  const floorNormal = createServerFloorNormalTexture(maxAniso);
+  floorNormal.repeat.set(SOLO_FLOOR_SIZE / FLOOR_TILE_PERIOD, SOLO_FLOOR_SIZE / FLOOR_TILE_PERIOD);
   const floorGeo = new THREE.PlaneGeometry(SOLO_FLOOR_SIZE, SOLO_FLOOR_SIZE);
   floorGeo.rotateX(-Math.PI / 2);
   const floorMat = new THREE.MeshStandardMaterial({
     map: floorTex,
-    color: 0xd4dae3,
-    roughness: 0.76,
-    metalness: 0.08,
+    normalMap: floorNormal,
+    normalScale: new THREE.Vector2(0.8, 0.8),
+    color: 0xb2bac4,
+    roughness: 0.78,
+    metalness: 0.06,
   });
   const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.position.y = -0.001;
   floor.receiveShadow = true;
+  floor.updateMatrix();
+  floor.matrixAutoUpdate = false;
   scene.add(floor);
 
   const applyLighting = (mode: LightingMode) => {
@@ -102,7 +111,7 @@ export function createSoloEnvironment(
       keyLight.intensity = 1.65;
       rimLight.intensity = 0.85;
       if (softbox) softbox.intensity = 0.7;
-      floorMat.color.setHex(0x8f9aa8);
+      floorMat.color.setHex(0x747e8c);
     } else {
       scene.background = studioBg.clone();
       fog.color.copy(studioBg);
@@ -111,8 +120,12 @@ export function createSoloEnvironment(
       keyLight.intensity = 2.05;
       rimLight.intensity = 1.0;
       if (softbox) softbox.intensity = 1.0;
-      floorMat.color.setHex(0xd4dae3);
+      floorMat.color.setHex(0xb2bac4);
     }
+    hemi.visible = hemi.intensity > 0;
+    keyLight.visible = keyLight.intensity > 0;
+    rimLight.visible = rimLight.intensity > 0;
+    if (softbox) softbox.visible = softbox.intensity > 0;
   };
 
   const dispose = () => {
@@ -123,6 +136,7 @@ export function createSoloEnvironment(
     floorGeo.dispose();
     floorMat.dispose();
     floorTex.dispose();
+    floorNormal.dispose();
     ownedEnvTex?.dispose();
 
     scene.environment = null;

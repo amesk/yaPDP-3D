@@ -10,6 +10,7 @@ import { LP11ControlId } from '../lp11/lp11Geometry';
 import { exportLP11ToGlb, Lp11ExportStats } from '../lp11/glbExporter';
 import { VT52KeyDef, VT52_KEY_BY_ID } from '../vt52/keyLayout';
 import { VT100KeyDef, KEY_BY_ID as VT100_KEY_BY_ID } from '../vt100/keyLayout';
+import { IE15KeyDef, IE15_KEY_BY_ID } from '../ie15/keyLayout';
 import { exportVT100ToGlb, ExportStats } from '../vt100/glbExporter';
 import { LAYOUT } from './roomLayout';
 import type { DeviceId, RoomPropsState } from './roomLayout';
@@ -20,6 +21,7 @@ import { ASR33DeviceState, createASR33Device } from './devices/asr33Device';
 import { createLP11Device, LP11DeviceState } from './devices/lp11Device';
 import { createVT52Device, VT52DeviceState } from './devices/vt52Device';
 import { createVT100Device, VT100DeviceState } from './devices/vt100Device';
+import { createIE15Device, IE15DeviceState } from './devices/ie15Device';
 import {
   CAMERA_TWEEN_DURATION,
   CameraPose,
@@ -44,6 +46,7 @@ export interface RoomViewportHandle {
   exportLP11Glb: () => Promise<Lp11ExportStats>;
   exportVT52Glb: () => Promise<ExportStats>;
   exportVT100Glb: () => Promise<ExportStats>;
+  exportIE15Glb: () => Promise<ExportStats>;
   /** Exports every device of the room on its room placement as one GLB. */
   exportRoomGlb: () => Promise<PDP11ExportStats>;
   cancelTween: () => void;
@@ -60,6 +63,8 @@ export interface RoomViewportHandle {
   setVT52KeyPressed: (id: string, pressed: boolean) => void;
   pulseVT100Key: (id: string) => void;
   setVT100KeyPressed: (id: string, pressed: boolean) => void;
+  pulseIE15Key: (id: string) => void;
+  setIE15KeyPressed: (id: string, pressed: boolean) => void;
 }
 
 export interface ASR33ViewportCallbacks {
@@ -80,6 +85,11 @@ export interface VT52ViewportCallbacks {
 export interface VT100ViewportCallbacks {
   onKeyDown: (def: VT100KeyDef) => void;
   onKeyUp: (def: VT100KeyDef) => void;
+}
+
+export interface IE15ViewportCallbacks {
+  onKeyDown: (def: IE15KeyDef) => void;
+  onKeyUp: (def: IE15KeyDef) => void;
 }
 
 interface RoomViewportProps {
@@ -108,6 +118,8 @@ interface RoomViewportProps {
   vt52Callbacks: VT52ViewportCallbacks;
   vt100State: VT100DeviceState;
   vt100Callbacks: VT100ViewportCallbacks;
+  ie15State: IE15DeviceState;
+  ie15Callbacks: IE15ViewportCallbacks;
   onDeviceSelect?: (device: DeviceId, targetView?: ViewId) => void;
 }
 
@@ -136,6 +148,8 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       vt52Callbacks,
       vt100State,
       vt100Callbacks,
+      ie15State,
+      ie15Callbacks,
       onDeviceSelect,
     },
     ref,
@@ -160,6 +174,8 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     const vt52CallbacksRef = useRef(vt52Callbacks);
     const vt100StateRef = useRef(vt100State);
     const vt100CallbacksRef = useRef(vt100Callbacks);
+    const ie15StateRef = useRef(ie15State);
+    const ie15CallbacksRef = useRef(ie15Callbacks);
     const onDeviceSelectRef = useRef(onDeviceSelect);
 
     stateRef.current = machineState;
@@ -185,6 +201,8 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
     vt52CallbacksRef.current = vt52Callbacks;
     vt100StateRef.current = vt100State;
     vt100CallbacksRef.current = vt100Callbacks;
+    ie15StateRef.current = ie15State;
+    ie15CallbacksRef.current = ie15Callbacks;
 
     const apiRef = useRef<{
       setView: (viewId: ViewId) => void;
@@ -202,6 +220,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       exportLP11Glb: () => Promise<Lp11ExportStats>;
       exportVT52Glb: () => Promise<ExportStats>;
       exportVT100Glb: () => Promise<ExportStats>;
+      exportIE15Glb: () => Promise<ExportStats>;
       exportRoomGlb: () => Promise<PDP11ExportStats>;
       syncASR33Paper: (
         paper: ASR33DeviceState['paper'],
@@ -244,6 +263,16 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       setVT52KeyPressed: (id: string, pressed: boolean) => void;
       pulseVT100Key: (id: string) => void;
       setVT100KeyPressed: (id: string, pressed: boolean) => void;
+      syncIE15Screen: (
+        terminal: IE15DeviceState['terminal'],
+        phosphor: IE15DeviceState['phosphor'],
+        gridGuide: boolean,
+      ) => void;
+      syncIE15Indicators: (state: IE15DeviceState['indicators']) => void;
+      syncIE15PowerOn: (on: boolean) => void;
+      syncIE15Brightness: (value: number) => void;
+      pulseIE15Key: (id: string) => void;
+      setIE15KeyPressed: (id: string, pressed: boolean) => void;
       pulseKey: (id: string) => void;
       setKeyPressed: (id: string, pressed: boolean) => void;
       pulsePunchButton: (id: string) => void;
@@ -283,6 +312,11 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         if (!api) throw new Error('3D сцена ещё не готова');
         return api.exportVT100Glb();
       },
+      async exportIE15Glb() {
+        const api = apiRef.current;
+        if (!api) throw new Error('3D сцена ещё не готова');
+        return api.exportIE15Glb();
+      },
       async exportRoomGlb() {
         const api = apiRef.current;
         if (!api) throw new Error('3D сцена ещё не готова');
@@ -301,6 +335,8 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       setVT52KeyPressed: (id, pressed) => apiRef.current?.setVT52KeyPressed(id, pressed),
       pulseVT100Key: (id) => apiRef.current?.pulseVT100Key(id),
       setVT100KeyPressed: (id, pressed) => apiRef.current?.setVT100KeyPressed(id, pressed),
+      pulseIE15Key: (id) => apiRef.current?.pulseIE15Key(id),
+      setIE15KeyPressed: (id, pressed) => apiRef.current?.setIE15KeyPressed(id, pressed),
     }));
 
     useEffect(() => {
@@ -329,8 +365,20 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       // three 0.188 removed PCFSoftShadowMap; the penumbra of the key light is
       // produced by its PCF blur radius instead (see roomEnvironment).
       renderer.shadowMap.type = THREE.PCFShadowMap;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
       renderer.setSize(container.clientWidth, container.clientHeight);
       container.appendChild(renderer.domElement);
+
+      let shadowDirtyUntil = 0;
+      const invalidateShadowMap = () => {
+        if (!isSoftwareGl) renderer.shadowMap.needsUpdate = true;
+      };
+      const bumpShadowUpdates = (durationMs = 950) => {
+        if (isSoftwareGl) return;
+        renderer.shadowMap.needsUpdate = true;
+        shadowDirtyUntil = Math.max(shadowDirtyUntil, performance.now() + durationMs);
+      };
 
       const handleContextLost = (e: Event) => {
         e.preventDefault();
@@ -338,6 +386,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       };
       const handleContextRestored = () => {
         setContextLost(false);
+        invalidateShadowMap();
       };
       renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
@@ -435,12 +484,24 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       vt100.root.rotation.y = vt100Placement.yaw;
       roomDevicesRoot.add(vt100.root);
 
+      const ie15Placement = LAYOUT.ie15;
+      const ie15 = createIE15Device({
+        maxAniso,
+        isSoftwareGl,
+        initialState: ie15StateRef.current,
+        instanceId: 'room',
+      });
+      ie15.root.position.set(...ie15Placement.position);
+      ie15.root.rotation.y = ie15Placement.yaw;
+      roomDevicesRoot.add(ie15.root);
+
       const deviceRoots: Record<DeviceId, THREE.Group> = {
         pdp11: pdp11.root,
         asr33: asr33.root,
         lp11: lp11.root,
         vt52: vt52.root,
         vt100: vt100.root,
+        ie15: ie15.root,
       };
       const DEVICE_IDS = Object.keys(deviceRoots) as DeviceId[];
 
@@ -515,6 +576,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         currentViewId = viewId;
         currentSceneMode = soloId ? 'solo' : 'room';
         applyRoomVisibility(viewId);
+        if (sceneChanged) invalidateShadowMap();
         userAdjusted = false;
 
         const pose = resolveView(viewId, {
@@ -576,13 +638,14 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       const pointer = new THREE.Vector2();
       let lastHover = 0;
 
-      type DeviceOwner = 'pdp11' | 'asr33' | 'lp11' | 'vt52' | 'vt100';
+      type DeviceOwner = 'pdp11' | 'asr33' | 'lp11' | 'vt52' | 'vt100' | 'ie15';
       const allHitMeshes = [
         ...pdp11.hitMeshes,
         ...asr33.hitMeshes,
         ...lp11.hitMeshes,
         ...vt52.hitMeshes,
         ...vt100.hitMeshes,
+        ...ie15.hitMeshes,
       ];
       const meshOwner = new Map<THREE.Object3D, DeviceOwner>();
       pdp11.hitMeshes.forEach((mesh) => meshOwner.set(mesh, 'pdp11'));
@@ -590,6 +653,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       lp11.hitMeshes.forEach((mesh) => meshOwner.set(mesh, 'lp11'));
       vt52.hitMeshes.forEach((mesh) => meshOwner.set(mesh, 'vt52'));
       vt100.hitMeshes.forEach((mesh) => meshOwner.set(mesh, 'vt100'));
+      ie15.hitMeshes.forEach((mesh) => meshOwner.set(mesh, 'ie15'));
       const CONTROL_HIT_DISTANCE = 5.0;
 
       // Only devices mounted in the currently rendered scene are interactive:
@@ -612,7 +676,8 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
           | ASR33ControlTarget
           | LP11ControlId
           | VT52KeyDef
-          | VT100KeyDef;
+          | VT100KeyDef
+          | IE15KeyDef;
       };
       let activeControl: ActiveControl | null = null;
 
@@ -666,6 +731,17 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
           vt100CallbacksRef.current.onKeyDown(keyDef);
           return;
         }
+        // Elektronika 15IE-00-013 key hit meshes use the same `keyId` convention.
+        if (owner === 'ie15') {
+          const keyId = hitObject.userData?.keyId as string | undefined;
+          const keyDef = keyId ? IE15_KEY_BY_ID.get(keyId) : undefined;
+          if (!keyDef) return;
+          activeControl = { owner, target: keyDef };
+          controls.enabled = false;
+          ie15.setKeyPressed(keyDef.id, true);
+          ie15CallbacksRef.current.onKeyDown(keyDef);
+          return;
+        }
         // LP11 controls carry `controlId`; PDP-11 and ASR33 carry `controlTarget`.
         const target =
           owner === 'lp11'
@@ -710,6 +786,10 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
           const keyDef = active.target as VT100KeyDef;
           vt100.setKeyPressed(keyDef.id, false);
           vt100CallbacksRef.current.onKeyUp(keyDef);
+        } else if (active.owner === 'ie15') {
+          const keyDef = active.target as IE15KeyDef;
+          ie15.setKeyPressed(keyDef.id, false);
+          ie15CallbacksRef.current.onKeyUp(keyDef);
         }
       };
 
@@ -807,9 +887,16 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         applyLighting: (mode) => {
           env.applyLighting(mode);
           soloEnv.applyLighting(mode);
+          invalidateShadowMap();
         },
-        applyOverheadLights: (on) => env.setOverheadLights(on),
-        applyRoomProps: (state) => env.setRoomProps(state),
+        applyOverheadLights: (on) => {
+          env.setOverheadLights(on);
+          invalidateShadowMap();
+        },
+        applyRoomProps: (state) => {
+          env.setRoomProps(state);
+          invalidateShadowMap();
+        },
         // Only the three interaction flags are switched here: controls.enabled
         // belongs to the camera tween, which turns it off during a fly-over and
         // back on afterwards, and would otherwise override the operator's lock.
@@ -821,6 +908,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         applyPanelMode: (mode) => {
           pdp11.applyPanelMode(mode);
           env.setPanelDetached(mode === 'detached');
+          bumpShadowUpdates(1100);
         },
         syncMachine: (s) => pdp11.syncState(s),
         pulseControlSwitch: (id, dir) => pdp11.pulseControlSwitch(id, dir),
@@ -883,6 +971,19 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
             vt100.modelRoot.updateMatrixWorld(true);
           });
         },
+        exportIE15Glb: () => {
+          ie15.redrawForExport();
+          const pos = ie15.modelRoot.position.clone();
+          const rot = ie15.modelRoot.rotation.clone();
+          ie15.modelRoot.position.set(0, 0, 0);
+          ie15.modelRoot.rotation.set(0, 0, 0);
+          ie15.modelRoot.updateMatrixWorld(true);
+          return exportVT100ToGlb(ie15.modelRoot, 'elektronika-15ie-00-013-yapdp.glb').finally(() => {
+            ie15.modelRoot.position.copy(pos);
+            ie15.modelRoot.rotation.copy(rot);
+            ie15.modelRoot.updateMatrixWorld(true);
+          });
+        },
         exportRoomGlb: async () => {
           // The room GLB always contains every device on its room placement:
           // a staged solo device is returned to the room for the export only.
@@ -904,19 +1005,40 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
             }
           }
         },
-        syncASR33Paper: (paper, stock, marginGuide) => asr33.syncPaper(paper, stock, marginGuide),
+        syncASR33Paper: (paper, stock, marginGuide) => {
+          asr33.syncPaper(paper, stock, marginGuide);
+          bumpShadowUpdates(600);
+        },
         syncASR33LineMode: (mode) => asr33.syncLineMode(mode),
         syncASR33Duplex: (duplex) => asr33.syncDuplex(duplex),
         syncASR33PunchOn: (on) => asr33.syncPunchOn(on),
-        syncASR33PunchBytes: (bytes) => asr33.syncPunchBytes(bytes),
+        syncASR33PunchBytes: (bytes) => {
+          asr33.syncPunchBytes(bytes);
+          bumpShadowUpdates(600);
+        },
         syncASR33ReaderMode: (mode) => asr33.syncReaderMode(mode),
-        syncASR33Reader: (bytes, cursor) => asr33.syncReader(bytes, cursor),
-        syncASR33HoodOpen: (open) => asr33.syncHoodOpen(open),
-        syncASR33ReaderGateOpen: (open) => asr33.syncReaderGateOpen(open),
-        syncLP11Paper: (paper) => lp11.syncPaper(paper),
+        syncASR33Reader: (bytes, cursor) => {
+          asr33.syncReader(bytes, cursor);
+          bumpShadowUpdates(600);
+        },
+        syncASR33HoodOpen: (open) => {
+          asr33.syncHoodOpen(open);
+          bumpShadowUpdates(1200);
+        },
+        syncASR33ReaderGateOpen: (open) => {
+          asr33.syncReaderGateOpen(open);
+          bumpShadowUpdates(1200);
+        },
+        syncLP11Paper: (paper) => {
+          lp11.syncPaper(paper);
+          bumpShadowUpdates(600);
+        },
         syncLP11PaperStock: (stock) => lp11.syncPaperStock(stock),
         syncLP11GridGuide: (show) => lp11.syncGridGuide(show),
-        syncLP11HoodOpen: (open) => lp11.syncHoodOpen(open),
+        syncLP11HoodOpen: (open) => {
+          lp11.syncHoodOpen(open);
+          bumpShadowUpdates(1200);
+        },
         syncLP11Online: (online) => lp11.syncOnline(online),
         syncLP11Powered: (powered) => lp11.syncPowered(powered),
         syncVT52Screen: (terminal, phosphor, gridGuide) =>
@@ -926,16 +1048,59 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
           vt100.syncScreen(terminal, phosphor, gridGuide),
         syncVT100Leds: (online, local, kbdLocked, l1) =>
           vt100.syncLeds(online, local, kbdLocked, l1),
-        pulseLP11Control: (id) => lp11.pulseControl(id),
-        pulseVT52Key: (id) => vt52.pulseKey(id),
-        setVT52KeyPressed: (id, pressed) => vt52.setKeyPressed(id, pressed),
-        pulseVT100Key: (id) => vt100.pulseKey(id),
-        setVT100KeyPressed: (id, pressed) => vt100.setKeyPressed(id, pressed),
-        pulseKey: (id) => asr33.pulseKey(id),
-        setKeyPressed: (id, pressed) => asr33.setKeyPressed(id, pressed),
-        pulsePunchButton: (id) => asr33.pulsePunchButton(id),
-        triggerHammerStrike: () => asr33.triggerHammerStrike(),
-        triggerBellShake: () => asr33.triggerBellShake(),
+        pulseLP11Control: (id) => {
+          lp11.pulseControl(id);
+          bumpShadowUpdates(450);
+        },
+        pulseVT52Key: (id) => {
+          vt52.pulseKey(id);
+          bumpShadowUpdates(450);
+        },
+        setVT52KeyPressed: (id, pressed) => {
+          vt52.setKeyPressed(id, pressed);
+          bumpShadowUpdates(450);
+        },
+        pulseVT100Key: (id) => {
+          vt100.pulseKey(id);
+          bumpShadowUpdates(450);
+        },
+        setVT100KeyPressed: (id, pressed) => {
+          vt100.setKeyPressed(id, pressed);
+          bumpShadowUpdates(450);
+        },
+        syncIE15Screen: (terminal, phosphor, gridGuide) =>
+          ie15.syncScreen(terminal, phosphor, gridGuide),
+        syncIE15Indicators: (state) => ie15.syncIndicators(state),
+        syncIE15PowerOn: (on) => ie15.syncPowerOn(on),
+        syncIE15Brightness: (value) => ie15.syncBrightness(value),
+        pulseIE15Key: (id) => {
+          ie15.pulseKey(id);
+          bumpShadowUpdates(450);
+        },
+        setIE15KeyPressed: (id, pressed) => {
+          ie15.setKeyPressed(id, pressed);
+          bumpShadowUpdates(450);
+        },
+        pulseKey: (id) => {
+          asr33.pulseKey(id);
+          bumpShadowUpdates(450);
+        },
+        setKeyPressed: (id, pressed) => {
+          asr33.setKeyPressed(id, pressed);
+          bumpShadowUpdates(450);
+        },
+        pulsePunchButton: (id) => {
+          asr33.pulsePunchButton(id);
+          bumpShadowUpdates(450);
+        },
+        triggerHammerStrike: () => {
+          asr33.triggerHammerStrike();
+          bumpShadowUpdates(600);
+        },
+        triggerBellShake: () => {
+          asr33.triggerBellShake();
+          bumpShadowUpdates(600);
+        },
         cancelTween: () => {
           if (tween.active) {
             cancelCameraTween(tween);
@@ -994,12 +1159,17 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         lp11.step(dt, isSoftwareGl);
         vt52.step(dt, isSoftwareGl);
         vt100.step(dt, isSoftwareGl);
+        ie15.step(dt, isSoftwareGl);
 
         // Ceiling hides itself whenever the camera floats above it, so the
         // doll-house room overview stays open while close views get a ceiling.
         env.syncCeiling(camera.position.y);
         env.step(dt);
 
+        // Keep the shadow map live only while animated shadow casters are moving.
+        if (!isSoftwareGl && now < shadowDirtyUntil) {
+          renderer.shadowMap.needsUpdate = true;
+        }
         renderer.render(activeScene, camera);
 
         if (isSoftwareGl) {
@@ -1029,6 +1199,7 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         controls.dispose();
         // Never leave a device detached from the room before tearing down.
         if (soloDeviceId) exitSolo(soloDeviceId);
+        ie15.dispose();
         vt100.dispose();
         vt52.dispose();
         lp11.dispose();
@@ -1187,6 +1358,26 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
       vt100State.ledKbdLocked,
       vt100State.ledL1,
     ]);
+
+    useEffect(() => {
+      apiRef.current?.syncIE15Screen(
+        ie15State.terminal,
+        ie15State.phosphor,
+        ie15State.showGridGuide,
+      );
+    }, [ie15State.terminal, ie15State.phosphor, ie15State.showGridGuide]);
+
+    useEffect(() => {
+      apiRef.current?.syncIE15Indicators(ie15State.indicators);
+    }, [ie15State.indicators]);
+
+    useEffect(() => {
+      apiRef.current?.syncIE15PowerOn(ie15State.powerOn);
+    }, [ie15State.powerOn]);
+
+    useEffect(() => {
+      apiRef.current?.syncIE15Brightness(ie15State.brightness);
+    }, [ie15State.brightness]);
 
     return (
       <div className="relative w-full h-full overflow-hidden bg-[#0f151e]">

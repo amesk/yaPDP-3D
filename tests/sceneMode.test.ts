@@ -14,7 +14,7 @@ import {
 import type { SceneMode, ViewId } from '../src/scene/views/types';
 
 const ASPECT = 16 / 9;
-const ALL_DEVICES: DeviceId[] = ['pdp11', 'asr33', 'lp11', 'vt52', 'vt100'];
+const ALL_DEVICES: DeviceId[] = ['pdp11', 'asr33', 'lp11', 'vt52', 'vt100', 'ie15'];
 
 const roomCtx = {
   aspect: ASPECT,

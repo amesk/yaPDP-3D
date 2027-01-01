@@ -98,6 +98,29 @@ export function createVT100DemoBuffer(): TerminalState {
   ]);
 }
 
+export function createIE15DemoBuffer(): TerminalState {
+  return buildDemoBuffer([
+    'ЭЛЕКТРОНИКА 15ИЭ-00-013 — Терминал yaPDP (НАБОР КОМАНД №2 / VT52)    [80x24 КОИ]',
+    '--------------------------------------------------------------------------------',
+    '',
+    '  PDP-11/70  ·  RT-11 / RSX-11M / ДЕМОС / UNIX V6 ГОТОВ',
+    '  ИНТЕРФЕЙС: СТЫК С2 (RS-232) / ТОКОВАЯ ПЕТЛЯ · 9600 БОД · 8N1',
+    '  ЭЛТ 31ЛМ7И: ЗЕЛЁНЫЙ ЛЮМИНОФОР · КЛАВИАТУРА 15ВВВ-97-006 (РУС/ЛАТ)',
+    '',
+    '  123456789012345678901234567890123456789012345678901234567890123456789012345678',
+    '  ESC A  Курсор вверх     ESC H  Домой (Home)      АР1  ESC P (PF1)',
+    '  ESC B  Курсор вниз      ESC K  СТС (до конца)    АР2  ESC Q (PF2)',
+    '  ESC C  Курсор вправо    ESC J  ОЧС (очистка)     С1   ESC / спецкод',
+    '  ESC D  Курсор влево     РУС/ЛАТ переключение     ПЧ/РЕД/СДВ/ПРД: ЕС ЭВМ',
+    '',
+    '  $ ./yapdp --terminal 15ie-00-013 --mode vt52',
+    '  [OK] Буфер дисплея 80x24 загружен (КОИ-7 Н0/Н1)',
+    '  [OK] Клавиши PDP-11 активны · клавиши ЕС ЭВМ заблокированы',
+    '',
+    '  > ',
+  ]);
+}
+
 export function scrollUp(state: TerminalState): TerminalState {
   const nextLines = state.lines.slice(1);
   nextLines.push(emptyLine());
@@ -208,5 +231,40 @@ export function moveCursor(
     lines: state.lines,
     cursorRow: Math.max(0, Math.min(VT_ROWS - 1, state.cursorRow + dRow)),
     cursorCol: Math.max(0, Math.min(VT_COLS - 1, state.cursorCol + dCol)),
+  };
+}
+
+export function homeCursor(state: TerminalState): TerminalState {
+  return {
+    lines: state.lines,
+    cursorRow: 0,
+    cursorCol: 0,
+  };
+}
+
+/** VT52 ESC K (СТС): erase from cursor to end of current line. */
+export function eraseToEOL(state: TerminalState): TerminalState {
+  const nextLines = state.lines.slice();
+  const rowStr = nextLines[state.cursorRow];
+  nextLines[state.cursorRow] = rowStr.slice(0, state.cursorCol) + ' '.repeat(VT_COLS - state.cursorCol);
+  return {
+    lines: nextLines,
+    cursorRow: state.cursorRow,
+    cursorCol: state.cursorCol,
+  };
+}
+
+/** VT52 ESC J (ОЧС): erase from cursor to end of screen. */
+export function eraseToEOS(state: TerminalState): TerminalState {
+  const nextLines = state.lines.slice();
+  const rowStr = nextLines[state.cursorRow];
+  nextLines[state.cursorRow] = rowStr.slice(0, state.cursorCol) + ' '.repeat(VT_COLS - state.cursorCol);
+  for (let r = state.cursorRow + 1; r < VT_ROWS; r++) {
+    nextLines[r] = emptyLine();
+  }
+  return {
+    lines: nextLines,
+    cursorRow: state.cursorRow,
+    cursorCol: state.cursorCol,
   };
 }

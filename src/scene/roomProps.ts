@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { DESK_HEIGHT, LAYOUT, ROOM_PROPS } from './roomLayout';
 import type { RoomPropsState } from './roomLayout';
+import { batchStaticSubtree } from './staticBatching';
 import type { LightingMode } from './views/types';
 
 /**
@@ -128,31 +129,138 @@ function createBlindsSlatTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-const STANDARD_SKYLINE: ReadonlyArray<readonly [number, number, number, number]> = [
-  [0, 0.87, 0.14, 0.13],
-  [0.14, 0.91, 0.11, 0.09],
-  [0.25, 0.84, 0.16, 0.16],
-  [0.41, 0.89, 0.18, 0.11],
-  [0.59, 0.85, 0.12, 0.15],
-  [0.71, 0.90, 0.13, 0.10],
-  [0.84, 0.86, 0.16, 0.14],
-];
+interface SkylineBuilding {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Optional rooftop penthouse/bulkhead: [relX, relW, height] */
+  penthouse?: readonly [number, number, number];
+  /** Optional thin rooftop antenna: [relX, height] */
+  antenna?: readonly [number, number];
+  /** Optional stepped upper setback: [relX, relW, height] */
+  step?: readonly [number, number, number];
+  /** Whether to draw a vertical lit stairwell column at night. */
+  stairwell?: number;
+}
 
-const TOWER_SKYLINE: ReadonlyArray<readonly [number, number, number, number]> = [
-  [0, 0.87, 0.12, 0.13],
-  [0.12, 0.83, 0.09, 0.17],
-  [0.21, 0.89, 0.14, 0.11],
-  [0.35, 0.85, 0.10, 0.15],
-  [0.45, 0.88, 0.13, 0.12],
-  [0.58, 0.86, 0.09, 0.14],
-  [0.67, 0.83, 0.07, 0.17],
-  [0.74, 0.865, 0.08, 0.135],
-  [0.82, 0.84, 0.09, 0.16],
-  [0.91, 0.88, 0.09, 0.12],
-];
+interface SkylineChimney {
+  /** Center X in 0..1 UV */
+  x: number;
+  /** Top Y in 0..1 UV */
+  yTop: number;
+  /** Bottom Y in 0..1 UV */
+  yBot: number;
+  /** Half-width at top and bottom in 0..1 UV */
+  halfTop: number;
+  halfBot: number;
+  /** Draw red/white aviation stripes near the top */
+  striped?: boolean;
+  /** Subtle drifting smoke/steam plume */
+  plume?: boolean;
+}
 
-/** Shared atmospheric skyline fill matched across every window (opaque so the tower hides behind it). */
-const SKYLINE_COLOR = '#73889e';
+interface SkylineMast {
+  /** Center X in 0..1 UV */
+  x: number;
+  /** Apex Y in 0..1 UV */
+  yTop: number;
+  /** Base Y in 0..1 UV */
+  yBot: number;
+  /** Half-width at base in 0..1 UV */
+  halfBase: number;
+}
+
+interface SkylineScene {
+  far: ReadonlyArray<readonly [number, number, number, number]>;
+  mid: ReadonlyArray<SkylineBuilding>;
+  fore: ReadonlyArray<SkylineBuilding>;
+  chimneys: ReadonlyArray<SkylineChimney>;
+  masts: ReadonlyArray<SkylineMast>;
+}
+
+const STANDARD_SKYLINE: SkylineScene = {
+  far: [
+    [0.0, 0.80, 0.10, 0.20],
+    [0.11, 0.74, 0.08, 0.26],
+    [0.20, 0.79, 0.12, 0.21],
+    [0.34, 0.71, 0.07, 0.29],
+    [0.43, 0.78, 0.14, 0.22],
+    [0.59, 0.73, 0.09, 0.27],
+    [0.70, 0.77, 0.12, 0.23],
+    [0.83, 0.72, 0.08, 0.28],
+    [0.92, 0.79, 0.08, 0.21],
+  ],
+  mid: [
+    { x: 0.0, y: 0.82, w: 0.11, h: 0.18, penthouse: [0.22, 0.34, 0.014], stairwell: 0.48 },
+    { x: 0.12, y: 0.76, w: 0.085, h: 0.24, step: [0.16, 0.68, 0.024], antenna: [0.52, 0.045], stairwell: 0.5 },
+    { x: 0.22, y: 0.84, w: 0.135, h: 0.16, penthouse: [0.6, 0.24, 0.012] },
+    { x: 0.37, y: 0.79, w: 0.095, h: 0.21, penthouse: [0.3, 0.35, 0.016], stairwell: 0.46 },
+    { x: 0.49, y: 0.83, w: 0.13, h: 0.17, step: [0.12, 0.42, 0.018] },
+    { x: 0.64, y: 0.75, w: 0.08, h: 0.25, penthouse: [0.25, 0.48, 0.015], antenna: [0.68, 0.038], stairwell: 0.52 },
+    { x: 0.74, y: 0.84, w: 0.105, h: 0.16, penthouse: [0.18, 0.3, 0.011] },
+    { x: 0.86, y: 0.78, w: 0.095, h: 0.22, step: [0.18, 0.62, 0.02], stairwell: 0.48 },
+  ],
+  fore: [
+    { x: 0.0, y: 0.90, w: 0.16, h: 0.10, penthouse: [0.16, 0.24, 0.012] },
+    { x: 0.17, y: 0.88, w: 0.14, h: 0.12, penthouse: [0.54, 0.22, 0.011], stairwell: 0.32 },
+    { x: 0.33, y: 0.915, w: 0.17, h: 0.085, penthouse: [0.34, 0.18, 0.010] },
+    { x: 0.52, y: 0.89, w: 0.15, h: 0.11, penthouse: [0.62, 0.2, 0.012], stairwell: 0.65 },
+    { x: 0.69, y: 0.91, w: 0.16, h: 0.09, penthouse: [0.2, 0.26, 0.011] },
+    { x: 0.86, y: 0.885, w: 0.14, h: 0.115, penthouse: [0.46, 0.24, 0.012] },
+  ],
+  chimneys: [
+    { x: 0.295, yTop: 0.655, yBot: 0.91, halfTop: 0.006, halfBot: 0.015, striped: true, plume: true },
+    { x: 0.79, yTop: 0.715, yBot: 0.91, halfTop: 0.0045, halfBot: 0.011, striped: true },
+  ],
+  masts: [
+    { x: 0.555, yTop: 0.68, yBot: 0.89, halfBase: 0.012 },
+  ],
+};
+
+const TOWER_SKYLINE: SkylineScene = {
+  far: [
+    [0.0, 0.79, 0.11, 0.21],
+    [0.12, 0.74, 0.08, 0.26],
+    [0.21, 0.80, 0.13, 0.20],
+    [0.36, 0.75, 0.09, 0.25],
+    [0.46, 0.80, 0.11, 0.20],
+    // Keep right horizon (0.65..0.80) slightly lower so the TV tower base stays crisp.
+    [0.58, 0.78, 0.07, 0.22],
+    [0.80, 0.76, 0.09, 0.24],
+    [0.90, 0.79, 0.10, 0.21],
+  ],
+  mid: [
+    { x: 0.0, y: 0.83, w: 0.11, h: 0.17, penthouse: [0.25, 0.34, 0.013], stairwell: 0.5 },
+    { x: 0.12, y: 0.75, w: 0.085, h: 0.25, step: [0.18, 0.64, 0.022], antenna: [0.5, 0.04], stairwell: 0.48 },
+    { x: 0.22, y: 0.85, w: 0.12, h: 0.15, penthouse: [0.58, 0.24, 0.011] },
+    { x: 0.36, y: 0.78, w: 0.09, h: 0.22, penthouse: [0.28, 0.42, 0.015], stairwell: 0.5 },
+    { x: 0.47, y: 0.84, w: 0.115, h: 0.16, penthouse: [0.18, 0.32, 0.012] },
+    { x: 0.60, y: 0.86, w: 0.075, h: 0.14 },
+    { x: 0.76, y: 0.85, w: 0.075, h: 0.15 },
+    { x: 0.84, y: 0.77, w: 0.085, h: 0.23, step: [0.15, 0.66, 0.02], antenna: [0.52, 0.042], stairwell: 0.5 },
+    { x: 0.93, y: 0.84, w: 0.07, h: 0.16 },
+  ],
+  fore: [
+    { x: 0.0, y: 0.905, w: 0.15, h: 0.095, penthouse: [0.24, 0.22, 0.010] },
+    { x: 0.16, y: 0.885, w: 0.15, h: 0.115, penthouse: [0.6, 0.2, 0.011], stairwell: 0.38 },
+    { x: 0.33, y: 0.91, w: 0.16, h: 0.09 },
+    { x: 0.50, y: 0.89, w: 0.14, h: 0.11, penthouse: [0.3, 0.28, 0.012] },
+    { x: 0.65, y: 0.915, w: 0.16, h: 0.085 },
+    { x: 0.82, y: 0.89, w: 0.18, h: 0.11, penthouse: [0.42, 0.22, 0.012], stairwell: 0.6 },
+  ],
+  chimneys: [
+    { x: 0.31, yTop: 0.67, yBot: 0.91, halfTop: 0.0055, halfBot: 0.0135, striped: true, plume: true },
+  ],
+  masts: [
+    { x: 0.535, yTop: 0.695, yBot: 0.89, halfBase: 0.011 },
+  ],
+};
+
+/** Layered atmospheric colors: far hazy silhouettes -> mid slate -> dark foreground roofs. */
+const SKYLINE_FAR_COLOR = '#93a7bb';
+const SKYLINE_MID_COLOR = '#687d94';
+const SKYLINE_FORE_COLOR = '#46586c';
 
 function paintWindowSkyGradient(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   if (typeof ctx.createLinearGradient === 'function') {
@@ -170,17 +278,172 @@ function paintWindowSkyGradient(ctx: CanvasRenderingContext2D, width: number, he
 
 function paintWindowHorizonHaze(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   if (typeof ctx.createLinearGradient !== 'function') return;
-  const haze = ctx.createLinearGradient(0, height * 0.64, 0, height);
+  const haze = ctx.createLinearGradient(0, height * 0.60, 0, height);
   haze.addColorStop(0, 'rgba(218, 232, 246, 0.0)');
-  haze.addColorStop(1, 'rgba(208, 224, 240, 0.24)');
+  haze.addColorStop(1, 'rgba(208, 224, 240, 0.30)');
   ctx.fillStyle = haze;
-  ctx.fillRect(0, height * 0.64, width, height * 0.36);
+  ctx.fillRect(0, height * 0.60, width, height * 0.40);
 }
 
-/** Procedural exterior sky & distant horizon band visible behind the blinds. */
+function paintSkylineLayers(
+  ctx: CanvasRenderingContext2D,
+  scene: SkylineScene,
+  width: number,
+  height: number,
+): void {
+  // 1) Far hazy silhouettes (aerial perspective).
+  ctx.fillStyle = SKYLINE_FAR_COLOR;
+  for (const [x, y, w, h] of scene.far) {
+    ctx.fillRect(x * width, y * height, w * width, h * height);
+  }
+
+  // Subtle mist separator between far and mid planes.
+  if (typeof ctx.createLinearGradient === 'function') {
+    const mist = ctx.createLinearGradient(0, height * 0.72, 0, height * 0.94);
+    mist.addColorStop(0, 'rgba(206, 222, 238, 0.0)');
+    mist.addColorStop(1, 'rgba(206, 222, 238, 0.24)');
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, height * 0.72, width, height * 0.22);
+  }
+
+  // 2) Tapered industrial boiler-house chimneys behind foreground roofs.
+  for (const ch of scene.chimneys) {
+    const cx = ch.x * width;
+    const yt = ch.yTop * height;
+    const yb = ch.yBot * height;
+    const ht = ch.halfTop * width;
+    const hb = ch.halfBot * width;
+
+    // Gentle drifting steam/smoke plume before the flue rim.
+    if (ch.plume && typeof ctx.createRadialGradient === 'function') {
+      for (let i = 0; i < 6; i += 1) {
+        const px = cx + i * width * 0.015 + width * 0.004;
+        const py = yt - i * height * 0.008 - height * 0.004;
+        const r = width * (0.011 + i * 0.0085);
+        const pg = ctx.createRadialGradient(px, py, 0, px, py, r);
+        pg.addColorStop(0, `rgba(222, 230, 238, ${(0.34 * (1 - i * 0.14)).toFixed(3)})`);
+        pg.addColorStop(1, 'rgba(222, 230, 238, 0)');
+        ctx.fillStyle = pg;
+        ctx.fillRect(px - r, py - r, r * 2, r * 2);
+      }
+    }
+
+    ctx.fillStyle = '#5c6f82';
+    ctx.beginPath();
+    ctx.moveTo(cx - ht, yt);
+    ctx.lineTo(cx + ht, yt);
+    ctx.lineTo(cx + hb, yb);
+    ctx.lineTo(cx - hb, yb);
+    ctx.closePath?.();
+    ctx.fill();
+
+    // Red-and-white aviation warning bands near the crown.
+    if (ch.striped) {
+      const chH = yb - yt;
+      const bands = 4;
+      for (let b = 0; b < bands; b += 1) {
+        const t0 = b * 0.085;
+        const t1 = t0 + 0.06;
+        const y0 = yt + chH * t0;
+        const y1 = yt + chH * t1;
+        const w0 = ht + (hb - ht) * t0;
+        const w1 = ht + (hb - ht) * t1;
+        ctx.fillStyle = b % 2 === 0 ? 'rgba(176, 62, 54, 0.78)' : 'rgba(226, 228, 224, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(cx - w0, y0);
+        ctx.lineTo(cx + w0, y0);
+        ctx.lineTo(cx + w1, y1);
+        ctx.lineTo(cx - w1, y1);
+        ctx.closePath?.();
+        ctx.fill();
+      }
+    }
+    // Sunlit left edge highlight on concrete stack.
+    ctx.fillStyle = 'rgba(218, 232, 246, 0.16)';
+    ctx.fillRect(cx - ht, yt, Math.max(1, ht * 0.45), yb - yt);
+  }
+
+  // 3) Thin lattice radio/relay masts.
+  for (const m of scene.masts) {
+    const cx = m.x * width;
+    const yt = m.yTop * height;
+    const yb = m.yBot * height;
+    const hb = m.halfBase * width;
+    const ht = Math.max(1, hb * 0.14);
+
+    ctx.strokeStyle = 'rgba(68, 86, 106, 0.85)';
+    ctx.lineWidth = Math.max(1, width * 0.0016);
+    ctx.beginPath();
+    ctx.moveTo(cx - ht, yt);
+    ctx.lineTo(cx - hb, yb);
+    ctx.moveTo(cx + ht, yt);
+    ctx.lineTo(cx + hb, yb);
+    ctx.stroke();
+
+    // Horizontal rings & X-bracing.
+    const tiers = 7;
+    ctx.lineWidth = Math.max(0.8, width * 0.001);
+    ctx.beginPath();
+    for (let i = 0; i < tiers; i += 1) {
+      const f0 = i / tiers;
+      const f1 = (i + 1) / tiers;
+      const y0 = yt + (yb - yt) * f0;
+      const y1 = yt + (yb - yt) * f1;
+      const w0 = ht + (hb - ht) * f0;
+      const w1 = ht + (hb - ht) * f1;
+      ctx.moveTo(cx - w0, y0);
+      ctx.lineTo(cx + w0, y0);
+      ctx.moveTo(cx - w0, y0);
+      ctx.lineTo(cx + w1, y1);
+      ctx.moveTo(cx + w0, y0);
+      ctx.lineTo(cx - w1, y1);
+    }
+    ctx.stroke();
+
+    // Top dipole spire.
+    ctx.fillStyle = 'rgba(68, 86, 106, 0.9)';
+    ctx.fillRect(cx - 1, yt - height * 0.028, 2, height * 0.028);
+  }
+
+  // Helper to paint buildings with roof details and optional subtle rim highlight.
+  const drawBuildingSet = (list: ReadonlyArray<SkylineBuilding>, fill: string, edgeAlpha: number) => {
+    for (const b of list) {
+      const bx = b.x * width;
+      const by = b.y * height;
+      const bw = b.w * width;
+      const bh = b.h * height;
+      ctx.fillStyle = fill;
+      ctx.fillRect(bx, by, bw, bh);
+
+      if (b.step) {
+        const [rx, rw, rh] = b.step;
+        ctx.fillRect(bx + rx * bw, by - rh * height, rw * bw, rh * height + 1);
+      }
+      if (b.penthouse) {
+        const [rx, rw, rh] = b.penthouse;
+        const baseY = b.step ? by - b.step[2] * height : by;
+        ctx.fillRect(bx + rx * bw, baseY - rh * height, rw * bw, rh * height + 1);
+      }
+      if (b.antenna) {
+        const [rx, ah] = b.antenna;
+        const ax = bx + rx * bw;
+        const baseY = b.step ? by - b.step[2] * height : by;
+        ctx.fillRect(ax - 1, baseY - ah * height, 2, ah * height);
+      }
+      // Subtle parapet roof-line catch light.
+      ctx.fillStyle = `rgba(218, 232, 246, ${edgeAlpha.toFixed(3)})`;
+      ctx.fillRect(bx, by, bw, Math.max(1.5, height * 0.0022));
+    }
+  };
+
+  drawBuildingSet(scene.mid, SKYLINE_MID_COLOR, 0.14);
+  drawBuildingSet(scene.fore, SKYLINE_FORE_COLOR, 0.09);
+}
+
+/** Procedural exterior sky & layered horizon visible behind the blinds. */
 function createWindowSkyTexture(): THREE.CanvasTexture {
-  const width = 512;
-  const height = 512;
+  const width = 1024;
+  const height = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -188,11 +451,7 @@ function createWindowSkyTexture(): THREE.CanvasTexture {
 
   paintWindowSkyGradient(ctx, width, height);
   paintWindowHorizonHaze(ctx, width, height);
-
-  ctx.fillStyle = SKYLINE_COLOR;
-  for (const [x, y, w, h] of STANDARD_SKYLINE) {
-    ctx.fillRect(x * width, y * height, w * width, h * height);
-  }
+  paintSkylineLayers(ctx, STANDARD_SKYLINE, width, height);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -201,15 +460,16 @@ function createWindowSkyTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Transparent additive overlay texture painting tiny lit apartment/office
- * window rectangles inside each skyline building silhouette for night mode.
+ * Transparent additive overlay texture painting lit apartment/office window grids,
+ * stairwell strips, subtle warm street haze, and static red obstruction lights on
+ * distant chimneys and masts for night mode.
  */
 function createSkylineWindowsOverlayTexture(
-  skyline: ReadonlyArray<readonly [number, number, number, number]>,
+  scene: SkylineScene,
   seedInit: number,
 ): THREE.CanvasTexture {
-  const width = 512;
-  const height = 512;
+  const width = 1024;
+  const height = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -227,30 +487,101 @@ function createSkylineWindowsOverlayTexture(
     return seed / 0x100000000;
   };
   const palette = [
-    'rgba(255, 224, 152, 0.92)',
-    'rgba(255, 240, 198, 0.86)',
-    'rgba(255, 198, 118, 0.78)',
+    'rgba(255, 224, 152, 0.94)',
+    'rgba(255, 240, 198, 0.88)',
+    'rgba(255, 196, 114, 0.80)',
     'rgba(188, 222, 255, 0.72)',
   ];
 
-  for (const [bx, by, bw, bh] of skyline) {
-    const x0 = bx * width + 5;
-    const x1 = (bx + bw) * width - 5;
-    const y0 = by * height + 7;
-    const y1 = (by + bh) * height - 4;
-    const stepX = 8;
-    const stepY = 8;
-    for (let y = y0; y + 3 < y1; y += stepY) {
-      // Vary occupancy slightly per floor so rows feel natural.
-      const floorChance = 0.24 + rand() * 0.26;
-      for (let x = x0; x + 3 < x1; x += stepX) {
-        if (rand() > floorChance) continue;
-        const color = palette[Math.floor(rand() * palette.length)];
-        const litW = 3 + (rand() > 0.65 ? 1 : 0);
-        ctx.fillStyle = color;
-        ctx.fillRect(x, y, litW, 3.5);
+  // Subtle sodium-amber city glow along the lower street horizon.
+  if (typeof ctx.createLinearGradient === 'function') {
+    const glow = ctx.createLinearGradient(0, height * 0.84, 0, height);
+    glow.addColorStop(0, 'rgba(255, 168, 86, 0.0)');
+    glow.addColorStop(1, 'rgba(255, 156, 72, 0.22)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, height * 0.84, width, height * 0.16);
+  }
+
+  const paintLitBuilding = (
+    list: ReadonlyArray<SkylineBuilding>,
+    stepX: number,
+    stepY: number,
+    winW: number,
+    winH: number,
+    alphaMul: number,
+  ) => {
+    for (const b of list) {
+      const x0 = b.x * width + 8;
+      const x1 = (b.x + b.w) * width - 8;
+      const y0 = b.y * height + 10;
+      const y1 = (b.y + b.h) * height - 6;
+
+      // Vertical lit stairwell strip.
+      if (b.stairwell !== undefined) {
+        const sx = (b.x + b.w * b.stairwell) * width;
+        ctx.fillStyle = `rgba(255, 228, 174, ${(0.52 * alphaMul).toFixed(3)})`;
+        for (let y = y0; y + winH + 2 < y1; y += stepY * 1.15) {
+          ctx.fillRect(sx - winW * 0.35, y, winW * 0.7, winH * 1.15);
+        }
+      }
+
+      for (let y = y0; y + winH < y1; y += stepY) {
+        const floorChance = (0.20 + rand() * 0.28) * alphaMul;
+        for (let x = x0; x + winW < x1; x += stepX) {
+          if (rand() > floorChance) continue;
+          ctx.fillStyle = palette[Math.floor(rand() * palette.length)];
+          ctx.fillRect(x, y, winW * (0.85 + rand() * 0.35), winH);
+        }
       }
     }
+  };
+
+  // Faint sparse distant specks on the far layer for depth.
+  for (const [fx, fy, fw, fh] of scene.far) {
+    const x0 = fx * width + 10;
+    const x1 = (fx + fw) * width - 10;
+    const y0 = fy * height + 12;
+    const y1 = (fy + fh) * height - 10;
+    for (let y = y0; y < y1; y += 18) {
+      for (let x = x0; x < x1; x += 20) {
+        if (rand() > 0.16) continue;
+        ctx.fillStyle = 'rgba(255, 224, 168, 0.34)';
+        ctx.fillRect(x, y, 4, 4);
+      }
+    }
+  }
+
+  paintLitBuilding(scene.mid, 14, 14, 5.5, 5.5, 0.92);
+  paintLitBuilding(scene.fore, 18, 16, 7.5, 6.5, 1.0);
+
+  // Static red obstruction lights painted directly onto chimneys and lattice masts
+  // (zero extra meshes or per-frame animation overhead).
+  const paintStaticRedLight = (cx: number, cy: number, radius: number) => {
+    if (typeof ctx.createRadialGradient === 'function') {
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      grad.addColorStop(0.0, 'rgba(255, 220, 210, 0.95)');
+      grad.addColorStop(0.22, 'rgba(255, 56, 40, 0.85)');
+      grad.addColorStop(0.55, 'rgba(255, 26, 18, 0.24)');
+      grad.addColorStop(1.0, 'rgba(255, 16, 12, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    } else {
+      ctx.fillStyle = 'rgba(255, 56, 40, 0.9)';
+      ctx.fillRect(cx - 2, cy - 2, 4, 4);
+    }
+  };
+
+  for (const ch of scene.chimneys) {
+    const cx = ch.x * width;
+    const yt = ch.yTop * height;
+    const ht = ch.halfTop * width;
+    paintStaticRedLight(cx - ht, yt + 2, 12);
+    paintStaticRedLight(cx + ht, yt + 2, 12);
+  }
+  for (const m of scene.masts) {
+    const cx = m.x * width;
+    paintStaticRedLight(cx, (m.yTop - 0.028) * height, 14);
+    paintStaticRedLight(cx, (m.yTop + (m.yBot - m.yTop) * 0.35) * height, 10);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -267,8 +598,8 @@ function createSkylineWindowsOverlayTexture(
 const TOWER_UV_X = 0.72;
 
 function createWindowTowerSkyTexture(): THREE.CanvasTexture {
-  const width = 512;
-  const height = 512;
+  const width = 1024;
+  const height = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -329,12 +660,7 @@ function createWindowTowerSkyTexture(): THREE.CanvasTexture {
   ctx.fillRect(cx - 0.0085 * width, 0.195 * height, 0.017 * width, 0.003 * height);
 
   paintWindowHorizonHaze(ctx, width, height);
-
-  // Match the exact skyline fill used by the other three windows so contrast stays uniform.
-  ctx.fillStyle = SKYLINE_COLOR;
-  for (const [x, y, w, h] of TOWER_SKYLINE) {
-    ctx.fillRect(x * width, y * height, w * width, h * height);
-  }
+  paintSkylineLayers(ctx, TOWER_SKYLINE, width, height);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -669,14 +995,14 @@ function buildBlindsWindowsRig(isSoftwareGl: boolean): BlindsWindowRig {
     const phaseBase = winIndex * 1.45;
     const roofSpecs: ReadonlyArray<BeaconSpec> = isTowerWindow
       ? [
-          { u: 0.165, v: 0.822, color: 0xff2f20, haloScale: 0.42, kind: 'pulse', phase: phaseBase + 0.3, peakOpacity: 0.56, small: true },
-          { u: 0.4, v: 0.842, color: 0xff3424, haloScale: 0.36, kind: 'deck', phase: phaseBase + 1.1, peakOpacity: 0.48, small: true },
-          { u: 0.865, v: 0.832, color: 0xff2f20, haloScale: 0.42, kind: 'pulse', phase: phaseBase + 2.2, peakOpacity: 0.54, small: true },
+          { u: 0.162, v: 0.688, color: 0xff2f20, haloScale: 0.44, kind: 'pulse', phase: phaseBase + 0.3, peakOpacity: 0.62, small: true },
+          { u: 0.31, v: 0.67, color: 0xff3424, haloScale: 0.40, kind: 'deck', phase: phaseBase + 1.1, peakOpacity: 0.56, small: true },
+          { u: 0.884, v: 0.708, color: 0xff2f20, haloScale: 0.42, kind: 'pulse', phase: phaseBase + 2.2, peakOpacity: 0.58, small: true },
         ]
       : [
-          { u: 0.33, v: 0.832, color: 0xff3222, haloScale: 0.42, kind: 'pulse', phase: phaseBase + 0.2, peakOpacity: 0.52, small: true },
-          { u: 0.65, v: 0.842, color: 0xff3626, haloScale: 0.36, kind: 'deck', phase: phaseBase + 1.5, peakOpacity: 0.46, small: true },
-          { u: 0.9, v: 0.852, color: 0xff3222, haloScale: 0.38, kind: 'pulse', phase: phaseBase + 2.7, peakOpacity: 0.48, small: true },
+          { u: 0.164, v: 0.691, color: 0xff3222, haloScale: 0.44, kind: 'pulse', phase: phaseBase + 0.2, peakOpacity: 0.58, small: true },
+          { u: 0.295, v: 0.655, color: 0xff3626, haloScale: 0.42, kind: 'deck', phase: phaseBase + 1.5, peakOpacity: 0.54, small: true },
+          { u: 0.694, v: 0.712, color: 0xff3222, haloScale: 0.40, kind: 'pulse', phase: phaseBase + 2.7, peakOpacity: 0.54, small: true },
         ];
     appendBeacons(rooftopGroup, w, h, roofSpecs);
     unit.add(rooftopGroup);
@@ -1995,9 +2321,10 @@ export function createDeskItems(): THREE.Group {
     metalness: 0.15,
   });
 
-  const terminals: Array<{ id: 'vt52' | 'vt100'; mirror: number }> = [
+  const terminals: Array<{ id: 'vt52' | 'vt100' | 'ie15'; mirror: number }> = [
     { id: 'vt52', mirror: 1 },
     { id: 'vt100', mirror: -1 },
+    { id: 'ie15', mirror: -1 },
   ];
 
   for (const { id, mirror } of terminals) {
@@ -2181,9 +2508,74 @@ export function createRoomProps(isSoftwareGl = false): RoomPropsApi {
     for (const spot of blindsRig.windowLights) {
       spot.color.setHex(studio ? 0xd2e9ff : 0x5d90d6);
       spot.intensity = studio ? 2.6 : 0.52;
+      spot.visible = spot.intensity > 0;
     }
     updateBeacons();
   };
+
+  // All room props are static except pulsing beacon halos that animate scale at night
+  // and night overlay/beacon groups whose visibility toggles by lighting mode.
+  const animatedPropNodes = new Set<THREE.Object3D>([
+    ...blindsRig.beacons.map((b) => b.haloMesh),
+    ...blindsRig.nightOverlayMeshes,
+    ...blindsRig.nightBeaconGroups,
+  ]);
+  const dynamicPropMats = new Set<THREE.Material>([
+    blindsRig.towerGlazingMat,
+    blindsRig.patchMat,
+    blindsRig.shaftMat,
+  ]);
+  const northGlazing = materialByName.get('Prop_Glazing_North');
+  const venetianLinen = materialByName.get('Prop_Venetian_Linen');
+  if (northGlazing) dynamicPropMats.add(northGlazing);
+  if (venetianLinen) dynamicPropMats.add(venetianLinen);
+  for (const beacon of blindsRig.beacons) {
+    dynamicPropMats.add(beacon.coreMat);
+    dynamicPropMats.add(beacon.haloMat);
+  }
+  const PRESERVED_PROP_NAMES = new Set([
+    'CabinetDrawerFront',
+    'CabinetPull',
+    'CabinetLabelRail',
+    'CabinetLabelCard',
+    'CabinetPlinth',
+    'CabinetCarcass',
+    'CabinetGapPlate',
+    'CabinetVentLouvre',
+    'TapeReelCase',
+    'OpenTapeReelOxide',
+    'OpenTapeReelFlange',
+    'OpenTapeReelDivider',
+    'TapeReelLabel',
+    'TapeReelPull',
+    'TapeShelfHeader',
+    'TapeShelfNamePlate',
+    'TapeShelfBoard',
+    'TapeShelfLip',
+    'TapeShelfPlinth',
+    'BlindsSlats',
+    'WindowGlazing',
+    'TowerBeaconCore',
+    'TowerBeaconHalo',
+    'RoofBeaconCore',
+    'RoofBeaconHalo',
+    'ChairBackSpine',
+    'ChairBackShell',
+    'ChairBackCushion',
+    'ChairSeatShell',
+    'ChairSeatCushion',
+  ]);
+  const batchResult = batchStaticSubtree(group, {
+    dynamicRoots: animatedPropNodes,
+    dynamicMaterials: dynamicPropMats,
+    canBatchMesh: (m) =>
+      !PRESERVED_PROP_NAMES.has(m.name) && !m.name.startsWith('DeskMug_'),
+    freezeMatrices: true,
+    batchNamePrefix: 'RoomPropBatch',
+  });
+  for (const geo of batchResult.mergedGeometries) {
+    geometries.add(geo);
+  }
 
   const step = (dt: number) => {
     if (!isNight) return;

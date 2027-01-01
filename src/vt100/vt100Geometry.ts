@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createCrtGlassMaterial } from '../scene/crtGlassMaterial';
 import { createCrtRollBandMaterial } from '../scene/crtRollBand';
+import { batchStaticSubtree } from '../scene/staticBatching';
 import {
   KEY_TOTAL_COLS,
   KEY_TOTAL_ROWS,
@@ -1630,6 +1631,28 @@ export function buildVT100Terminal(
   coilMesh.castShadow = true;
   coilMesh.receiveShadow = true;
   cableGroup.add(coilMesh);
+
+  // Batch static unnamed chassis parts while leaving all animated keys,
+  // raycast targets, named nodes, LED materials, and CRT materials intact.
+  const dynamicRoots: THREE.Object3D[] = [];
+  keyHandles.forEach((h) => dynamicRoots.push(h.group));
+  const batchResult = batchStaticSubtree(root, {
+    dynamicRoots,
+    dynamicMaterials: [
+      screenMaterial,
+      crtRollBandMat,
+      leds.online,
+      leds.local,
+      leds.kbdLocked,
+      leds.l1,
+      leds.l2,
+      leds.l3,
+      leds.l4,
+    ],
+    skipMeshes: keyHitMeshes,
+    freezeMatrices: true,
+  });
+  disposableGeos.push(...batchResult.mergedGeometries);
 
   const dispose = () => {
     disposableGeos.forEach((g) => g.dispose());

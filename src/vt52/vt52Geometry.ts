@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createCrinkleTextures } from '../pdp11/panelTextures';
 import { createCrtGlassMaterial } from '../scene/crtGlassMaterial';
 import { createCrtRollBandMaterial } from '../scene/crtRollBand';
+import { batchStaticSubtree } from '../scene/staticBatching';
 import {
   VT52_KEY_UNIT,
   VT52_KEYS,
@@ -2104,6 +2105,18 @@ export function buildVT52Terminal(
     keypadGroup.visible = visible;
     badgeGroup.visible = visible;
   };
+
+  // Batch static unnamed chassis parts while leaving all animated keys,
+  // keypad/badge visibility groups, raycast targets, named nodes, and CRT mats intact.
+  const dynamicRoots: THREE.Object3D[] = [keypadGroup, badgeGroup];
+  keyHandles.forEach((h) => dynamicRoots.push(h.group));
+  const batchResult = batchStaticSubtree(root, {
+    dynamicRoots,
+    dynamicMaterials: [screenMaterial, crtRollBandMat],
+    skipMeshes: keyHitMeshes,
+    freezeMatrices: true,
+  });
+  disposableGeos.push(...batchResult.mergedGeometries);
 
   const dispose = () => {
     disposableGeos.forEach((g) => g.dispose());
