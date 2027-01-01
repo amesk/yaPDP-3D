@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import {
   createStackedPaperEdgeTexture,
   PAPER_WEB_LINES,
+  PRINT_HEAD_LINE_OFFSET,
   PaperStockType,
 } from './paperRenderer';
+import { LP_LINES_PER_PAGE } from './printerBuffer';
 
 export type LP11ControlId = 'LINE_FEED' | 'FORM_FEED' | 'ONLINE' | 'POWER';
 
@@ -54,6 +56,13 @@ export interface LP11Assembly {
   root: THREE.Group;
   paperMaterial: THREE.MeshStandardMaterial;
   paperTexture: THREE.CanvasTexture;
+  /** Live paper canvas of the rear output drape sheet (same renderer, taller span). */
+  outputPaperCanvas: HTMLCanvasElement;
+  outputPaperTexture: THREE.CanvasTexture;
+  /** Paper rows the drape canvas covers. */
+  outputPaperSpan: number;
+  /** Lines to add to the print display line when painting the drape canvas. */
+  outputPaperScrollOffset: number;
   controls: Map<LP11ControlId, LP11ControlHandle>;
   hitMeshes: THREE.Object3D[];
   hoodPivot: THREE.Group;
@@ -67,6 +76,8 @@ export interface LP11Assembly {
   readyLampMat: THREE.MeshStandardMaterial;
   powerLampMat: THREE.MeshStandardMaterial;
   onlineBtnMat: THREE.MeshStandardMaterial;
+  /** Scrolls the instanced stripe / tractor-hole markers of the auxiliary paper sheets. */
+  setPaperScroll: (line: number) => void;
   setPaperStock: (stock: PaperStockType) => void;
   setOnlineState: (online: boolean) => void;
   setPowerState: (powered: boolean) => void;
@@ -100,6 +111,12 @@ const PANEL_CX = (PANEL_X_L + PANEL_X_R) / 2; // +0.245
 const PAPER_W = 0.386; // authentic 14-7/8" continuous green-bar width (+ slight margin)
 const PAPER_CENTER_X = BAY_CX;
 
+// Paper path crest: the web rises to this apex, the rear drape leaves it. Both curves
+// follow the same 45 mm arc and share the horizontal tangent at the apex, so the sheet
+// crosses the seam without a visible fold.
+const PAPER_CREST_Y = 0.942;
+const PAPER_CREST_Z = -0.108;
+
 // Paper curve (bottom UV v=0 enters below print head -> print line -> up through clear window -> over rear exit rail)
 const PAPER_CONTROL_POINTS: [number, number][] = [
   // [y, z]
@@ -107,8 +124,11 @@ const PAPER_CONTROL_POINTS: [number, number][] = [
   [0.692, 0.104], // passing over platen & hammer bank (PRINT LINE!)
   [0.750, 0.072], // visible directly inside sloped clear acoustic hood window
   [0.818, 0.022], // exiting upper throat past toothed tractor sprockets
-  [0.892, -0.036], // arching smoothly over top chrome exit guide bar
-  [0.942, -0.108], // crest curling gracefully toward rear chrome output wire stacker (v=1)
+  [0.872, -0.023], // rounding up over the top chrome exit guide bar
+  [0.9086, -0.0645], // crest arc, 75 deg (same circle the rear drape continues)
+  [0.9315, -0.0791], // crest arc, 40 deg
+  [0.9413, -0.1002], // crest arc, 10 deg
+  [PAPER_CREST_Y, PAPER_CREST_Z], // apex: horizontal tangent shared with the rear drape (v=1)
 ];
 
 // ============================================================================
@@ -914,32 +934,46 @@ export function buildLP11Printer(
     }),
   );
 
+  // The auxiliary paper sheets (lower feed web, rear output drape) are solid-colored
+  // meshes, so their stripe rows and tractor pin holes are instanced markers. They must
+  // travel with the paper feed, otherwise the sheet reads as a frozen print.
+  const paperMarkerUpdates: Array<(phaseLines: number) => void> = [];
+  let lastPaperScroll = 0;
+
   const addCurvedStripeMarkers = (
     curve: THREE.CatmullRomCurve3,
     parent: THREE.Object3D,
   ) => {
     const lines = Math.max(1, Math.round(curve.getLength() / lineWorldPitch));
     const stripeCount = Math.max(1, Math.ceil(lines / 2));
+    const span = stripeCount * 2; // one striped row, one blank row (through one per line)
     const inst = new THREE.InstancedMesh(feedStripeGeo, matGreenBandHint, stripeCount);
     inst.name = `${parent.name || 'Paper'}_Stripe_Bands`;
-    for (let i = 0; i < stripeCount; i++) {
-      // One striped row, one blank row (alternating "through one" per line).
-      const lineIdx = i * 2;
-      const u = Math.min(1, (lineIdx + 0.5) / lines);
-      const p = curve.getPointAt(u);
-      const tang = curve.getTangentAt(u);
-      const tLen = Math.hypot(tang.y, tang.z) || 1;
-      const ny = -tang.z / tLen;
-      const nz = tang.y / tLen;
-      dummy.position.set(PAPER_CENTER_X, p.y + ny * 0.0004, p.z + nz * 0.0004);
-      dummy.rotation.set(Math.atan2(tang.z, tang.y), 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
-    }
-    inst.instanceMatrix.needsUpdate = true;
+
+    const layout = (phaseLines: number): void => {
+      for (let i = 0; i < stripeCount; i++) {
+        const row = (((i * 2 + phaseLines) % span) + span) % span;
+        // A row rolled past the open end of the sheet stays hidden instead of piling up.
+        const visible = row + 0.5 <= lines ? 1 : 0;
+        const u = Math.min(1, (row + 0.5) / lines);
+        const p = curve.getPointAt(u);
+        const tang = curve.getTangentAt(u);
+        const tLen = Math.hypot(tang.y, tang.z) || 1;
+        const ny = -tang.z / tLen;
+        const nz = tang.y / tLen;
+        dummy.position.set(PAPER_CENTER_X, p.y + ny * 0.0004, p.z + nz * 0.0004);
+        dummy.rotation.set(Math.atan2(tang.z, tang.y), 0, 0);
+        dummy.scale.set(visible, visible, visible);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+    };
+
+    layout(0);
     inst.computeBoundingSphere();
     parent.add(inst);
+    paperMarkerUpdates.push(layout);
   };
 
   // The printed paper web gets its tractor pin holes from the live canvas texture.
@@ -979,44 +1013,120 @@ export function buildLP11Printer(
     voidInst.name = `${tag}_Tractor_Hole_Voids`;
 
     const zAxis = new THREE.Vector3(0, 0, 1);
-    let idx = 0;
-    for (let i = 0; i < lines; i++) {
-      const u = Math.min(1, (i + 0.5) / lines);
-      const p = curve.getPointAt(u);
-      const tang = curve.getTangentAt(u);
-      const tLen = Math.hypot(tang.y, tang.z) || 1;
-      const ny = -tang.z / tLen;
-      const nz = tang.y / tLen;
-      // Circle disc faces +Z locally; align it with the sheet front normal (same
-      // side as the green-bar stripe hints).
-      const quat = new THREE.Quaternion().setFromUnitVectors(
-        zAxis,
-        new THREE.Vector3(0, ny, nz),
-      );
-      for (const hx of holeLocalX) {
-        dummy.position.set(hx, p.y + ny * 0.00045, p.z + nz * 0.00045);
-        dummy.quaternion.copy(quat);
-        dummy.scale.set(holeRimRadiusWorld, holeRimRadiusWorld, 1);
-        dummy.updateMatrix();
-        rimInst.setMatrixAt(idx, dummy.matrix);
+    const layout = (phaseLines: number): void => {
+      let idx = 0;
+      for (let i = 0; i < lines; i++) {
+        // One pin hole per text row, rolled along the sheet with the paper feed.
+        const row = (((i + phaseLines) % lines) + lines) % lines;
+        const u = Math.min(1, (row + 0.5) / lines);
+        const p = curve.getPointAt(u);
+        const tang = curve.getTangentAt(u);
+        const tLen = Math.hypot(tang.y, tang.z) || 1;
+        const ny = -tang.z / tLen;
+        const nz = tang.y / tLen;
+        // Circle disc faces +Z locally; align it with the sheet front normal (same
+        // side as the green-bar stripe hints).
+        const quat = new THREE.Quaternion().setFromUnitVectors(
+          zAxis,
+          new THREE.Vector3(0, ny, nz),
+        );
+        for (const hx of holeLocalX) {
+          dummy.position.set(hx, p.y + ny * 0.00045, p.z + nz * 0.00045);
+          dummy.quaternion.copy(quat);
+          dummy.scale.set(holeRimRadiusWorld, holeRimRadiusWorld, 1);
+          dummy.updateMatrix();
+          rimInst.setMatrixAt(idx, dummy.matrix);
 
-        dummy.position.set(hx, p.y + ny * 0.00065, p.z + nz * 0.00065);
-        dummy.scale.set(holeRadiusWorld, holeRadiusWorld, 1);
-        dummy.updateMatrix();
-        voidInst.setMatrixAt(idx, dummy.matrix);
-        idx++;
+          dummy.position.set(hx, p.y + ny * 0.00065, p.z + nz * 0.00065);
+          dummy.scale.set(holeRadiusWorld, holeRadiusWorld, 1);
+          dummy.updateMatrix();
+          voidInst.setMatrixAt(idx, dummy.matrix);
+          idx++;
+        }
       }
-    }
-    rimInst.instanceMatrix.needsUpdate = true;
+      rimInst.instanceMatrix.needsUpdate = true;
+      voidInst.instanceMatrix.needsUpdate = true;
+    };
+
+    layout(0);
     rimInst.computeBoundingSphere();
-    voidInst.instanceMatrix.needsUpdate = true;
     voidInst.computeBoundingSphere();
     parent.add(rimInst);
     parent.add(voidInst);
+    paperMarkerUpdates.push(layout);
+  };
+
+  // The fanfold form separator (one 66-line perforation per sheet) has to run along
+  // the auxiliary sheets too: it climbs the lower feed web out of the tray and slides
+  // down the rear drape onto the output stack, never standing still.
+  const perfBarMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      name: 'Paper_Form_Perforation',
+      color: 0x6f7d70,
+      roughness: 0.9,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const perfBarGeo = trackGeo(
+    new THREE.BoxGeometry(PAPER_W - 0.036, lineWorldPitch * 0.1, 0.0008),
+  );
+
+  /**
+   * `absLineAtRowZero(lines)` is the absolute paper line index lying on the sheet's
+   * row 0. Rows count against the paper flow, so the absolute line index drops by one
+   * per row and a form separator lands wherever that index is a page multiple.
+   */
+  const addFormPerforationMarkers = (
+    curve: THREE.CatmullRomCurve3,
+    parent: THREE.Object3D,
+    absLineAtRowZero: (lines: number) => number,
+  ) => {
+    const lines = Math.max(1, Math.round(curve.getLength() / lineWorldPitch));
+    const capacity = Math.max(1, Math.ceil(lines / LP_LINES_PER_PAGE) + 1);
+    const absRowZero = absLineAtRowZero(lines);
+    const inst = new THREE.InstancedMesh(perfBarGeo, perfBarMat, capacity);
+    inst.name = `${parent.name || 'Paper'}_Form_Perforations`;
+
+    const layout = (phaseLines: number): void => {
+      const base =
+        (((absRowZero + phaseLines) % LP_LINES_PER_PAGE) + LP_LINES_PER_PAGE) % LP_LINES_PER_PAGE;
+      let idx = 0;
+      for (let i = 0; i < capacity; i++) {
+        const row = base + i * LP_LINES_PER_PAGE;
+        if (row >= lines) break;
+        const u = Math.min(1, (row + 0.5) / lines);
+        const p = curve.getPointAt(u);
+        const tang = curve.getTangentAt(u);
+        const tLen = Math.hypot(tang.y, tang.z) || 1;
+        const ny = -tang.z / tLen;
+        const nz = tang.y / tLen;
+        dummy.position.set(PAPER_CENTER_X, p.y + ny * 0.00055, p.z + nz * 0.00055);
+        dummy.rotation.set(Math.atan2(tang.z, tang.y), 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx, dummy.matrix);
+        idx++;
+      }
+      for (let i = idx; i < capacity; i++) {
+        dummy.position.set(0, 0, 0);
+        dummy.scale.set(0, 0, 0);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+    };
+
+    layout(0);
+    inst.computeBoundingSphere();
+    parent.add(inst);
+    paperMarkerUpdates.push(layout);
   };
 
   addCurvedStripeMarkers(feedSheetCurve, cabinetGroup);
   addTractorHoleMarkers(feedSheetCurve, cabinetGroup);
+  // Row 0 of the feed web sits in the tray, a full web height behind the print head.
+  addFormPerforationMarkers(feedSheetCurve, cabinetGroup, (lines) => PRINT_HEAD_LINE_OFFSET + lines);
 
   // =========================================================================
   // 2. UPPER CREAM-TAN DEC HOUSING (Cheeks, Rear Deck, Sloped Panel Bay)
@@ -1792,15 +1902,29 @@ export function buildLP11Printer(
   baseOutputStack.add(stackHoleRimInst);
   baseOutputStack.add(stackHoleVoidInst);
 
-  // Continuous descending fanfold sheet arching cleanly over rearBridge (y=0.855, z=-0.283) to the rear edge of the output stack.
-  const drapeCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.942, -0.108),
-    new THREE.Vector3(0, 0.930, -0.235),
-    new THREE.Vector3(0, 0.892, -0.355),
-    new THREE.Vector3(0, 0.818, -0.460),
-    new THREE.Vector3(0, 0.725, -0.542),
-  ]);
-  const drapeSegs = 28;
+  // Continuous descending fanfold sheet leaving the crest and dropping to the rear edge
+  // of the output stack. Its first points continue the web's 45 mm crest arc (apex at
+  // PAPER_CREST_Y/-Z with a horizontal tangent) so the sheet reads as one continuous
+  // bend, and its last two control points ride on the stack height.
+  const DRAPE_MID_Y = 0.818;
+  const DRAPE_END_Y = 0.725;
+  const DRAPE_END_Z = -0.542;
+  const drapeCurve = new THREE.CatmullRomCurve3(
+    [
+      new THREE.Vector3(0, PAPER_CREST_Y, PAPER_CREST_Z), // apex, horizontal tangent
+      new THREE.Vector3(0, 0.9413, -0.1158), // crest arc, 10 deg
+      new THREE.Vector3(0, 0.9315, -0.1369), // crest arc, 40 deg
+      new THREE.Vector3(0, 0.9048, -0.1518), // crest arc, 80 deg
+      new THREE.Vector3(0, DRAPE_MID_Y, -0.460),
+      new THREE.Vector3(0, DRAPE_END_Y, DRAPE_END_Z),
+    ],
+    false,
+    'catmullrom',
+    0.35,
+  );
+  // Fine sweep: the first rows sit on the 45 mm crest arc, so short faces keep the
+  // shading continuous with the web across the seam.
+  const drapeSegs = 56;
   const drapePts = drapeCurve.getSpacedPoints(drapeSegs);
   const dPos: number[] = [];
   const dUv: number[] = [];
@@ -1819,15 +1943,86 @@ export function buildLP11Printer(
   drapeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(dUv, 2));
   drapeGeo.setIndex(dIdx);
   drapeGeo.computeVertexNormals();
-  const outputDrapeSheet = new THREE.Mesh(drapeGeo, matPaperTop);
+
+  // The drape carries the printed sheet too, so it gets its own live paper canvas:
+  // the same renderer paints it, just with a taller row span and a smaller texture.
+  const drapeRows = Math.max(1, Math.round(drapeCurve.getLength() / lineWorldPitch));
+  const drapeCanvas = document.createElement('canvas');
+  drapeCanvas.width = 832;
+  drapeCanvas.height = 768;
+  const drapeTexture = trackTex(new THREE.CanvasTexture(drapeCanvas));
+  drapeTexture.colorSpace = THREE.SRGBColorSpace;
+  drapeTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  drapeTexture.magFilter = THREE.LinearFilter;
+  drapeTexture.generateMipmaps = true;
+  const drapeMaterial = trackMat(
+    new THREE.MeshStandardMaterial({
+      name: 'LP11_Fanfold_Paper_Drape',
+      map: drapeTexture,
+      color: 0xffffff,
+      roughness: 0.86,
+      metalness: 0.0,
+    }),
+  );
+  // The printed face is intentionally single-sided; a matching blank back face keeps
+  // the sheet solid from every angle instead of vanishing when seen from behind.
+  const drapeBackMaterial = trackMat(
+    new THREE.MeshStandardMaterial({
+      name: 'LP11_Fanfold_Paper_Drape_Back',
+      color: 0xf1efe3,
+      roughness: 0.90,
+      metalness: 0.0,
+      side: THREE.BackSide,
+    }),
+  );
+
+  const outputDrapeSheet = new THREE.Mesh(drapeGeo, drapeMaterial);
   outputDrapeSheet.name = 'Paper_Output_Drape_Web';
   outputDrapeSheet.castShadow = true;
   outputDrapeSheet.receiveShadow = true;
   basketGroup.add(outputDrapeSheet);
 
-  // Matching stripe bands and pin holes lying flush along the descending drape sheet
-  addCurvedStripeMarkers(drapeCurve, basketGroup);
-  addTractorHoleMarkers(drapeCurve, basketGroup);
+  const outputDrapeBack = new THREE.Mesh(drapeGeo, drapeBackMaterial);
+  outputDrapeBack.name = 'Paper_Output_Drape_Back';
+  outputDrapeBack.receiveShadow = true;
+  basketGroup.add(outputDrapeBack);
+
+  // Row 0 of the drape (its v = 0) is the crest, and the crest is exactly the row the
+  // printed web paints on its own top edge, so the drape canvas runs one web span
+  // behind the print display line.
+  const outputPaperScrollOffset = -PAPER_WEB_LINES;
+
+  /**
+   * Rides the drape's landing point on the output stack: as the stack grows, the last
+   * two control points rise to meet its top surface (measured where the sheet lands)
+   * and the mesh is re-swept along the curve.
+   */
+  const updateDrapeEnd = (stackScale: number) => {
+    const stackH = 0.048 * stackScale;
+    const sin = Math.sin(shelfSlopeAngle);
+    const cos = Math.cos(shelfSlopeAngle);
+    // Height of the sloped stack top directly under the landing point.
+    const localZ = (DRAPE_END_Z - shelfMidZ - stackH * sin) / cos;
+    const targetY = outputStackGroup.position.y + stackH * cos - localZ * sin;
+    const delta = targetY - DRAPE_END_Y;
+    const last = drapeCurve.points.length - 1;
+    drapeCurve.points[last - 1].y = DRAPE_MID_Y + delta * 0.4;
+    drapeCurve.points[last].y = DRAPE_END_Y + delta;
+    drapeCurve.updateArcLengths();
+
+    const pts = drapeCurve.getSpacedPoints(drapeSegs);
+    const pos = drapeGeo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i <= drapeSegs; i++) {
+      const p = pts[i];
+      pos.setY(i * 2, p.y);
+      pos.setZ(i * 2, p.z);
+      pos.setY(i * 2 + 1, p.y);
+      pos.setZ(i * 2 + 1, p.z);
+    }
+    pos.needsUpdate = true;
+    drapeGeo.computeVertexNormals();
+    drapeGeo.computeBoundingSphere();
+  };
 
   // =========================================================================
   // 8. REAR PANEL HARDWARE (Serial Plate, Exhaust Grille, Unibus Port, Cord)
@@ -1899,22 +2094,33 @@ export function buildLP11Printer(
   cordMesh.castShadow = true;
   rearGroup.add(cordMesh);
 
+  const setPaperScroll = (line: number) => {
+    lastPaperScroll = line;
+    for (const update of paperMarkerUpdates) update(line);
+  };
+
   const setPaperStock = (stock: PaperStockType) => {
     if (stock === 'green-bar') {
       matPaperEdge.map = edgeTexGreen;
       matPaperTop.color.setHex(0xf1efe3);
+      drapeBackMaterial.color.setHex(0xf1efe3);
       matGreenBandHint.color.setHex(0xc8e0cb);
       holeRimMat.color.setHex(0xc6c2b4);
+      perfBarMat.color.setHex(0x6f7d70);
     } else if (stock === 'blue-bar') {
       matPaperEdge.map = edgeTexBlue;
       matPaperTop.color.setHex(0xf2f4f6);
+      drapeBackMaterial.color.setHex(0xf2f4f6);
       matGreenBandHint.color.setHex(0xc8dceb);
       holeRimMat.color.setHex(0xc2c8ce);
+      perfBarMat.color.setHex(0x66707a);
     } else {
       matPaperEdge.map = edgeTexIvory;
       matPaperTop.color.setHex(0xf2eee2);
+      drapeBackMaterial.color.setHex(0xf2eee2);
       matGreenBandHint.color.setHex(0xf2eee2);
       holeRimMat.color.setHex(0xc7c1b2);
+      perfBarMat.color.setHex(0x7b7364);
     }
     matPaperEdge.needsUpdate = true;
   };
@@ -1935,8 +2141,11 @@ export function buildLP11Printer(
 
   const setOutputStackPages = (pages: number) => {
     const clamped = Math.max(1, Math.min(18, pages));
-    baseOutputStack.scale.y = 0.65 + clamped * 0.14;
-    baseOutputStack.position.y = 0.024 * baseOutputStack.scale.y;
+    const scale = 0.65 + clamped * 0.14;
+    baseOutputStack.scale.y = scale;
+    baseOutputStack.position.y = 0.024 * scale;
+    // The exiting sheet lands on the stack, so its landing point rises with it.
+    updateDrapeEnd(scale);
   };
 
   setPaperStock(initialStock);
@@ -1954,6 +2163,10 @@ export function buildLP11Printer(
     root,
     paperMaterial,
     paperTexture,
+    outputPaperCanvas: drapeCanvas,
+    outputPaperTexture: drapeTexture,
+    outputPaperSpan: drapeRows,
+    outputPaperScrollOffset,
     controls,
     hitMeshes,
     hoodPivot,
@@ -1967,6 +2180,7 @@ export function buildLP11Printer(
     readyLampMat,
     powerLampMat,
     onlineBtnMat,
+    setPaperScroll,
     setPaperStock,
     setOnlineState,
     setPowerState,

@@ -80,6 +80,16 @@ export function createLP11Device(params: LP11DeviceParams): LP11Device {
   assembly.setOnlineState(initial.online);
   assembly.setPowerState(initial.powered);
   assembly.setOutputStackPages(getPageNumber(currentPaper.currentLine));
+  assembly.setPaperScroll(displayLine);
+  renderPaperWeb(
+    assembly.outputPaperCanvas,
+    currentPaper,
+    displayLine + assembly.outputPaperScrollOffset,
+    currentStock,
+    currentGridGuide,
+    assembly.outputPaperSpan,
+  );
+  assembly.outputPaperTexture.needsUpdate = true;
 
   // Mutable animation state carried over from the standalone viewport
   let targetHoodAngle = initial.hoodOpen ? HOOD_OPEN_ANGLE : 0;
@@ -94,6 +104,19 @@ export function createLP11Device(params: LP11DeviceParams): LP11Device {
   const redrawPaperCanvas = () => {
     renderPaperWeb(paperCanvas, currentPaper, displayLine, currentStock, currentGridGuide);
     assembly.paperTexture.needsUpdate = true;
+    // The rear drape carries the same printed sheet further down the paper path, one
+    // whole drape span ahead of the print display line.
+    renderPaperWeb(
+      assembly.outputPaperCanvas,
+      currentPaper,
+      displayLine + assembly.outputPaperScrollOffset,
+      currentStock,
+      currentGridGuide,
+      assembly.outputPaperSpan,
+    );
+    assembly.outputPaperTexture.needsUpdate = true;
+    // The lower feed web scrolls its instanced markers with the printed sheet.
+    assembly.setPaperScroll(displayLine);
   };
 
   const setControlTarget = (id: LP11ControlId, pressed: boolean) => {

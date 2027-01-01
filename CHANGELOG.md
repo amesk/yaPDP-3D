@@ -4,6 +4,9 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- fix: the LP11 fanfold paper now runs the whole paper path — the lower feed sheet and the rear drape scroll with the printed web (green-bar stripes, tractor pin holes and the 66-line form perforation), the printed lines continue over the exit crest and down the drape to the collection basket, the crest is one continuous 45 mm bend, and the landing point rides on the output stack as it grows
+- fix: the LP11 paper sheets render from both sides and the printed drape carries a blank paper back face, so the sheet no longer disappears at a grazing angle
+- test: LP11 paper path regression checks (feed sheets scroll and loop cleanly, the drape carries the live printed canvas aligned with the web's top row, the crest seam stays tangent, the landing point follows the output stack, and every paper surface is double-sided)
 - change: the Model 33 ASR typing cover is one moulded hood painted with the cabinet putty enamel — near-vertical flanks that reach the deck edges and round over the top edge into a flat top, the smoked platen window set flush in that top, the platen knob seated in the left flank and the Teletype emblem low on the front brow facing the operator
 - test: ASR33 typing cover regression checks (enamel shared with the body, flush window on a single rounded shell, platen knob shaft buried in the left flank, emblem facing the operator)
 - feat: double-clicking the left RP06 cabinet, the PTR11 paper-tape reader/punch, the RA81 disk drive or either RK05 cartridge drive in the 3D room now flies the camera to that equipment's close-up, the same way a double-click on the PDP-11/70 front panel already opens the panel view

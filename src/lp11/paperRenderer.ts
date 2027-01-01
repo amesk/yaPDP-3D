@@ -126,6 +126,9 @@ export function createPaperCanvas(): HTMLCanvasElement {
 /**
  * Renders the continuous fanfold paper web at the given continuous scroll line position.
  * `displayLine` corresponds to `state.currentLine` once feed animation settles.
+ * `linesSpan` is how many paper rows the canvas covers. Horizontal layout, fonts and
+ * line widths scale with the canvas size, so the same renderer paints both the main
+ * print web and the longer rear drape sheet at the full 132 columns.
  */
 export function renderPaperWeb(
   canvas: HTMLCanvasElement,
@@ -133,6 +136,7 @@ export function renderPaperWeb(
   displayLine: number,
   stockType: PaperStockType,
   showGridGuide: boolean,
+  linesSpan = PAPER_WEB_LINES,
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -140,7 +144,14 @@ export function renderPaperWeb(
   const stock = PAPER_STOCKS[stockType];
   const W = canvas.width;
   const H = canvas.height;
-  const lineH = PAPER_LINE_PX;
+  const lineH = H / Math.max(1, linesSpan);
+  // Horizontal design scale relative to the reference 2048 px wide web canvas.
+  const sx = W / PAPER_CANVAS_W;
+  const marginPx = TRACTOR_MARGIN_PX * sx;
+  const textLeftPx = (TRACTOR_MARGIN_PX + CONTENT_PAD_PX) * sx;
+  const textWidthPx = W - (TRACTOR_MARGIN_PX + CONTENT_PAD_PX) * 2 * sx;
+  const charW = textWidthPx / LP_COLS;
+  const creaseR = lineH * 0.46;
 
   // 1) Base paper color
   ctx.fillStyle = stock.base;
@@ -153,7 +164,7 @@ export function renderPaperWeb(
   //   y(k) = H - (displayLine + PRINT_HEAD_LINE_OFFSET - k) * lineH
   // Verify: when k === displayLine - 1 (last printed line), y = H - (PRINT_HEAD_LINE_OFFSET + 1) * lineH (just above print head!).
   // When displayLine increases by +1, y(k) shifts UP by -lineH!
-  const topLineFloat = displayLine + PRINT_HEAD_LINE_OFFSET - PAPER_WEB_LINES;
+  const topLineFloat = displayLine + PRINT_HEAD_LINE_OFFSET - linesSpan;
   const firstLineIdx = Math.floor(topLineFloat) - 2;
   const lastLineIdx = Math.ceil(displayLine + PRINT_HEAD_LINE_OFFSET) + 2;
 
@@ -167,12 +178,13 @@ export function renderPaperWeb(
       const mod = ((k % 2) + 2) % 2;
       if (mod === 0) {
         const y = lineY(k);
+        const stripeX = marginPx - 12 * sx;
         ctx.fillStyle = stock.stripe;
-        ctx.fillRect(TRACTOR_MARGIN_PX - 12, y, W - (TRACTOR_MARGIN_PX - 12) * 2, lineH + 0.6);
+        ctx.fillRect(stripeX, y, W - stripeX * 2, lineH + 0.6);
 
         // Subtle crisp top edge on each striped row
         ctx.fillStyle = stock.stripeBorder;
-        ctx.fillRect(TRACTOR_MARGIN_PX - 12, y, W - (TRACTOR_MARGIN_PX - 12) * 2, 1.5);
+        ctx.fillRect(stripeX, y, W - stripeX * 2, Math.max(1, 1.5 * sx));
       }
     }
   }
@@ -192,25 +204,24 @@ export function renderPaperWeb(
   // 4) Vertical tear-off micro-perforation lines inside both tractor margins
   ctx.save();
   ctx.strokeStyle = stock.marginRule;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([7, 7]);
-  ctx.lineDashOffset = (displayLine * lineH) % 14;
+  ctx.lineWidth = Math.max(1, 2 * sx);
+  ctx.setLineDash([7 * sx, 7 * sx]);
+  ctx.lineDashOffset = (displayLine * lineH) % (14 * sx);
   ctx.beginPath();
-  ctx.moveTo(TRACTOR_MARGIN_PX, 0);
-  ctx.lineTo(TRACTOR_MARGIN_PX, H);
-  ctx.moveTo(W - TRACTOR_MARGIN_PX, 0);
-  ctx.lineTo(W - TRACTOR_MARGIN_PX, H);
+  ctx.moveTo(marginPx, 0);
+  ctx.lineTo(marginPx, H);
+  ctx.moveTo(W - marginPx, 0);
+  ctx.lineTo(W - marginPx, H);
   ctx.stroke();
   ctx.restore();
 
   // 5) Optional 132-column ruler / grid overlay
   if (showGridGuide) {
     ctx.save();
-    const colW = TEXT_WIDTH_PX / LP_COLS;
     ctx.strokeStyle = stock.guideLine;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = Math.max(1, 1.5 * sx);
     for (let c = 0; c <= LP_COLS; c += 10) {
-      const gx = TEXT_LEFT_PX + c * colW;
+      const gx = textLeftPx + c * charW;
       ctx.beginPath();
       ctx.moveTo(gx, 0);
       ctx.lineTo(gx, H);
@@ -224,22 +235,22 @@ export function renderPaperWeb(
     if (k % LP_LINES_PER_PAGE === 0) {
       const y = lineY(k);
       // Soft crease shadow above and bright crease highlight below
-      const creaseGrad = ctx.createLinearGradient(0, y - 16, 0, y + 16);
+      const creaseGrad = ctx.createLinearGradient(0, y - creaseR, 0, y + creaseR);
       creaseGrad.addColorStop(0, 'rgba(60, 56, 48, 0)');
       creaseGrad.addColorStop(0.45, 'rgba(60, 56, 48, 0.14)');
       creaseGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.35)');
       creaseGrad.addColorStop(1, 'rgba(60, 56, 48, 0)');
       ctx.fillStyle = creaseGrad;
-      ctx.fillRect(0, y - 16, W, 32);
+      ctx.fillRect(0, y - creaseR, W, creaseR * 2);
 
       // Dashed perforation line across entire width
       ctx.save();
       ctx.strokeStyle = stock.perfColor;
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([14, 10]);
+      ctx.lineWidth = Math.max(1, 2.5 * sx);
+      ctx.setLineDash([14 * sx, 10 * sx]);
       ctx.beginPath();
-      ctx.moveTo(10, y);
-      ctx.lineTo(W - 10, y);
+      ctx.moveTo(10 * sx, y);
+      ctx.lineTo(W - 10 * sx, y);
       ctx.stroke();
       ctx.restore();
 
@@ -247,34 +258,36 @@ export function renderPaperWeb(
       const pageNum = Math.floor(k / LP_LINES_PER_PAGE) + 1;
       if (pageNum >= 1 && showGridGuide) {
         ctx.fillStyle = stock.inkSoft;
-        ctx.font = '600 16px "IBM Plex Mono", monospace';
+        ctx.font = `600 ${Math.max(6, lineH * 0.46).toFixed(1)}px "IBM Plex Mono", monospace`;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'top';
-        ctx.fillText(`FORM #${String(pageNum).padStart(2, '0')} · TOP`, W - TRACTOR_MARGIN_PX - 14, y + 6);
+        ctx.fillText(
+          `FORM #${String(pageNum).padStart(2, '0')} · TOP`,
+          W - marginPx - 14 * sx,
+          y + 6 * sx,
+        );
       }
     }
   }
 
   // 7) Optional faint ruler header row every 10 lines when guide active
   if (showGridGuide) {
-    const colW = TEXT_WIDTH_PX / LP_COLS;
     ctx.fillStyle = stock.inkSoft;
-    ctx.font = '600 13px "IBM Plex Mono", monospace';
+    ctx.font = `600 ${Math.max(5, lineH * 0.37).toFixed(1)}px "IBM Plex Mono", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     const rulerY = lineY(displayLine - 0.1);
     if (rulerY > 20 && rulerY < H - 10) {
       for (let c = 10; c <= 130; c += 10) {
-        const rx = TEXT_LEFT_PX + (c - 0.5) * colW;
+        const rx = textLeftPx + (c - 0.5) * charW;
         ctx.fillText(String(c), rx, rulerY);
       }
     }
   }
 
   // 8) Crisp ribbon-ink monospace printout text (scaled cleanly to 132 cols — super legible!)
-  const charW = TEXT_WIDTH_PX / LP_COLS;
   // Slightly bold IBM Plex Mono / Courier fallback matching real LP11 drum/hammer strike weight
-  ctx.font = '700 22.5px "IBM Plex Mono", "Courier New", monospace';
+  ctx.font = `700 ${Math.max(6, lineH * 0.645).toFixed(1)}px "IBM Plex Mono", "Courier New", monospace`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
 
@@ -297,7 +310,7 @@ export function renderPaperWeb(
     for (let c = 0; c < drawLen; c++) {
       const ch = text[c];
       if (ch === ' ') continue;
-      const x = TEXT_LEFT_PX + c * charW;
+      const x = textLeftPx + c * charW;
       ctx.fillText(ch, x, y);
     }
     ctx.restore();
@@ -307,10 +320,10 @@ export function renderPaperWeb(
   if (showGridGuide) {
     const py = lineY(state.currentLine);
     ctx.strokeStyle = 'rgba(186, 56, 40, 0.55)';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = Math.max(1, 2 * sx);
     ctx.beginPath();
-    ctx.moveTo(TRACTOR_MARGIN_PX + 4, py + lineH);
-    ctx.lineTo(W - TRACTOR_MARGIN_PX - 4, py + lineH);
+    ctx.moveTo(marginPx + 4 * sx, py + lineH);
+    ctx.lineTo(W - marginPx - 4 * sx, py + lineH);
     ctx.stroke();
   }
 
@@ -319,8 +332,8 @@ export function renderPaperWeb(
   // so it stays smaller than a character cell.
   const holeRadius = lineH * 0.3;
   const holeRimRadius = holeRadius * 1.25;
-  const leftHoleX = TRACTOR_MARGIN_PX * 0.48;
-  const rightHoleX = W - TRACTOR_MARGIN_PX * 0.48;
+  const leftHoleX = marginPx * 0.48;
+  const rightHoleX = W - marginPx * 0.48;
   for (let k = firstLineIdx; k <= lastLineIdx; k++) {
     const hy = lineY(k) + lineH * 0.5;
     if (hy < -holeRimRadius * 2 || hy > H + holeRimRadius * 2) continue;
