@@ -148,6 +148,21 @@ export function createIE15Device(params: IE15DeviceParams): IE15Device {
     keysAnimating = true;
   };
 
+  // The "СЕТЬ" control is a latching push button: it stays sunk while the terminal is
+  // powered and pops back out against the housing when the power is switched off.
+  const powerButton = assembly.powerButton;
+  let powerAnimating = false;
+  const setPowerButtonLatch = (latched: boolean, instant = false) => {
+    powerButton.targetPress = latched ? 1 : 0;
+    if (instant) {
+      powerButton.currentPress = powerButton.targetPress;
+      powerButton.mesh.position.z =
+        powerButton.restZ - powerButton.currentPress * powerButton.travel;
+    }
+    powerAnimating = true;
+  };
+  setPowerButtonLatch(currentPowerOn, true);
+
   const syncScreen: IE15Device['syncScreen'] = (terminal, phosphor, gridGuide) => {
     currentTerminal = terminal;
     currentPhosphor = phosphor;
@@ -165,6 +180,7 @@ export function createIE15Device(params: IE15DeviceParams): IE15Device {
   const syncPowerOn: IE15Device['syncPowerOn'] = (on) => {
     currentPowerOn = on;
     assembly.setPowerOn(on);
+    setPowerButtonLatch(on);
     assembly.setIndicators(currentIndicators);
     applyCrtFx(fxTime);
   };
@@ -207,6 +223,27 @@ export function createIE15Device(params: IE15DeviceParams): IE15Device {
         }
       });
       if (activeCount === 0) keysAnimating = false;
+    }
+
+    // The power push button only travels inward along -Z, never tilting sideways.
+    if (powerAnimating) {
+      if (instant || isSoftwareGl) {
+        powerButton.currentPress = powerButton.targetPress;
+      } else {
+        const speed = powerButton.targetPress > powerButton.currentPress ? 44 : 26;
+        powerButton.currentPress = THREE.MathUtils.damp(
+          powerButton.currentPress,
+          powerButton.targetPress,
+          speed,
+          dt,
+        );
+      }
+      if (Math.abs(powerButton.currentPress - powerButton.targetPress) <= 0.005) {
+        powerButton.currentPress = powerButton.targetPress;
+        powerAnimating = false;
+      }
+      powerButton.mesh.position.z =
+        powerButton.restZ - powerButton.currentPress * powerButton.travel;
     }
   };
 

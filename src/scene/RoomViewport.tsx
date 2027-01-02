@@ -90,6 +90,8 @@ export interface VT100ViewportCallbacks {
 export interface IE15ViewportCallbacks {
   onKeyDown: (def: IE15KeyDef) => void;
   onKeyUp: (def: IE15KeyDef) => void;
+  /** "СЕТЬ" push button on the electronics unit front panel toggles the power. */
+  onPower?: () => void;
 }
 
 interface RoomViewportProps {
@@ -677,7 +679,8 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
           | LP11ControlId
           | VT52KeyDef
           | VT100KeyDef
-          | IE15KeyDef;
+          | IE15KeyDef
+          | 'IE15_POWER';
       };
       let activeControl: ActiveControl | null = null;
 
@@ -733,6 +736,13 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
         }
         // Elektronika 15IE-00-013 key hit meshes use the same `keyId` convention.
         if (owner === 'ie15') {
+          // The front-panel power push button toggles power instead of typing.
+          if (hitObject.userData?.controlId === 'IE15_POWER') {
+            activeControl = { owner, target: 'IE15_POWER' };
+            controls.enabled = false;
+            ie15CallbacksRef.current.onPower?.();
+            return;
+          }
           const keyId = hitObject.userData?.keyId as string | undefined;
           const keyDef = keyId ? IE15_KEY_BY_ID.get(keyId) : undefined;
           if (!keyDef) return;
@@ -787,9 +797,12 @@ export const RoomViewport = forwardRef<RoomViewportHandle, RoomViewportProps>(
           vt100.setKeyPressed(keyDef.id, false);
           vt100CallbacksRef.current.onKeyUp(keyDef);
         } else if (active.owner === 'ie15') {
-          const keyDef = active.target as IE15KeyDef;
-          ie15.setKeyPressed(keyDef.id, false);
-          ie15CallbacksRef.current.onKeyUp(keyDef);
+          // The latching power button keeps its sunk state until the next click.
+          if (active.target !== 'IE15_POWER') {
+            const keyDef = active.target as IE15KeyDef;
+            ie15.setKeyPressed(keyDef.id, false);
+            ie15CallbacksRef.current.onKeyUp(keyDef);
+          }
         }
       };
 

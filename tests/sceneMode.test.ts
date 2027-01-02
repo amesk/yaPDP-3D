@@ -3,7 +3,10 @@ import test from 'node:test';
 import { LAYOUT, transformLocalToWorld } from '../src/scene/roomLayout';
 import type { DeviceId } from '../src/scene/roomLayout';
 import { ASR33_PRESET_VIEWS } from '../src/scene/views/asr33Presets';
-import { PDP11_PRESET_VIEWS } from '../src/scene/views/pdp11Presets';
+import {
+  PANEL_DETACHED_CAMERA,
+  PDP11_PRESET_VIEWS,
+} from '../src/scene/views/pdp11Presets';
 import {
   getSoloDeviceForView,
   getVisibleDevicesForView,
@@ -55,7 +58,7 @@ test('roomFit ignores the scene mode', () => {
   assert.deepEqual(resolveView('room', soloCtx), resolveView('room', roomCtx));
 });
 
-test('detached panel offset is preserved in the solo scene', () => {
+test('detached panel uses the drawer camera in the solo scene', () => {
   const docked = resolveView('pdp11.panel', soloCtx);
   const detached = resolveView('pdp11.panel', {
     aspect: ASPECT,
@@ -64,8 +67,10 @@ test('detached panel offset is preserved in the solo scene', () => {
   });
   assert.deepEqual(docked.pos, PDP11_PRESET_VIEWS.panel.pos);
   assert.deepEqual(docked.target, PDP11_PRESET_VIEWS.panel.target);
-  assert.ok(Math.abs(detached.pos[2] - docked.pos[2] - 0.44) < 1e-9);
-  assert.ok(Math.abs(detached.target[2] - docked.target[2] - 0.44) < 1e-9);
+  // The detached drawer is framed by its own 3/4 preset, not by shifting the
+  // docked panel pose forward; solo mode returns it untransformed (local space).
+  assert.deepEqual(detached.pos, PANEL_DETACHED_CAMERA.pos);
+  assert.deepEqual(detached.target, PANEL_DETACHED_CAMERA.target);
 });
 
 test('every view maps to its solo device, the room view to none', () => {

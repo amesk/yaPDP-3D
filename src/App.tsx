@@ -486,6 +486,7 @@ export default function App() {
         ie15Callbacks={{
           onKeyDown: ie15.handle3DKeyDown,
           onKeyUp: ie15.handle3DKeyUp,
+          onPower: ie15.togglePower,
         }}
       />
 
