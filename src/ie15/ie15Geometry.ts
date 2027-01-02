@@ -19,6 +19,16 @@ export interface IE15KeyHandle {
   targetPress: number;
 }
 
+export interface IE15PowerButtonHandle {
+  mesh: THREE.Mesh;
+  /** Panel-plane Z of the released push button. */
+  restZ: number;
+  /** Inward travel along -Z when fully depressed. */
+  travel: number;
+  currentPress: number;
+  targetPress: number;
+}
+
 export interface IE15IndicatorState {
   LAT: boolean;
   NR: boolean;
@@ -36,6 +46,8 @@ export interface IE15Assembly {
   crtRollBandMaterial: THREE.ShaderMaterial;
   keys: Map<string, IE15KeyHandle>;
   keyHitMeshes: THREE.Object3D[];
+  /** Momentary "СЕТЬ" push button on the electronics unit front panel. */
+  powerButton: IE15PowerButtonHandle;
   setIndicators: (state: IE15IndicatorState) => void;
   setPowerOn: (on: boolean) => void;
   setBrightness: (value: number) => void;
@@ -61,7 +73,7 @@ const MON_REAR_W = 0.328;
 const MON_REAR_H = 0.148; // Sleek flattened rear silhouette matching image_7cac0a04 (W:H ≈ 2.2:1)
 const MON_REAR_R = 0.036;
 const MON_FRONT_Z = 0.132; // relative to MONITOR_PIVOT_Z
-const MON_REAR_Z = -0.220;
+export const MON_REAR_Z = -0.220;
 
 export function getMonitorShellDimsAtZ(z: number): { w: number; h: number; r: number } {
   const t = THREE.MathUtils.clamp((MON_FRONT_Z - z) / (MON_FRONT_Z - MON_REAR_Z), 0, 1);
@@ -92,6 +104,25 @@ export const KB_FRONT_H = 0.022; // Low sleek front edge (photo dadf4937)
 export const KB_REAR_H = 0.056; // Gentle ~8.7 deg ergonomic slope
 export const KB_SLOPE_ANGLE = Math.atan2(KB_REAR_H - KB_FRONT_H, KB_D);
 const KB_FACE_MID_Y = (KB_FRONT_H + KB_REAR_H) / 2;
+
+// ---------- Keyboard cord & rear-panel RP14 socket ----------
+
+/** Radius of the white PVC-jacketed keyboard cord (Ø 9.2 mm). */
+export const KEYBOARD_CORD_RADIUS = 0.0046;
+/** Keyboard cord exit point on the keyboard rear wall (keyboard-local X). */
+export const KEYBOARD_CORD_EXIT_X = 0.196;
+/** Rear-panel RP14 flat two-row keyboard connector, bolted to the base unit rear wall. */
+export const RP14_CONNECTOR_X = 0.166;
+export const RP14_CONNECTOR_Y = BASE_FEET_H + BASE_H * 0.42;
+export const RP14_CONNECTOR_Z = BASE_CENTER_Z - BASE_D / 2;
+/** Half-length of the grey metal plug hood along its long (X) axis. */
+export const RP14_SHROUD_HALF_W = 0.026;
+/** Depth of the plug hood rearward from the panel plane. */
+export const RP14_SHROUD_DEPTH = 0.024;
+/** Cord exit through the hood's small end wall, close to its rear (contact-free) edge. */
+export const RP14_CORD_EXIT_X = RP14_CONNECTOR_X + RP14_SHROUD_HALF_W;
+export const RP14_CORD_EXIT_Y = RP14_CONNECTOR_Y;
+export const RP14_CORD_EXIT_Z = RP14_CONNECTOR_Z - 0.020;
 
 // ---------- Parametric Geometry Helpers ----------
 
@@ -551,22 +582,34 @@ function buildUBracketGeometry(
 }
 
 /**
- * Chamfered octagonal/rounded low flat turntable base plate sitting underneath the
- * U-bracket on top of the electronics unit (clearly seen in photos 1, 3 & 4).
+ * Low flat turntable base plate sitting underneath the U-bracket on top of the
+ * electronics unit (clearly seen in photos 1, 3 & 4). The four corners are rolled
+ * off with elliptical fillets: the real stand has no sharp corner, and the fillet
+ * semi-axes (48 mm along the width, 36 mm along the depth) match the footprint of
+ * the former octagonal chamfer, so the plate's outline, size and position are
+ * unchanged — only the straight cuts became radii.
  */
 function buildStandFootPlate(w: number, d: number, h: number): THREE.BufferGeometry {
   const hw = w / 2;
   const hd = d / 2;
-  const c = 0.048;
+  // Fillet semi-axes across the width (X) and the depth (Y of the shape)
+  const rx = 0.048;
+  const ry = 0.036;
+
   const shape = new THREE.Shape();
-  shape.moveTo(-hw + c, -hd);
-  shape.lineTo(hw - c, -hd);
-  shape.lineTo(hw, -hd + c * 0.75);
-  shape.lineTo(hw, hd - c * 0.75);
-  shape.lineTo(hw - c, hd);
-  shape.lineTo(-hw + c, hd);
-  shape.lineTo(-hw, hd - c * 0.75);
-  shape.lineTo(-hw, -hd + c * 0.75);
+  // Bottom edge, left to right, then bottom-right fillet (quarter arc, CCW)
+  shape.moveTo(-hw + rx, -hd);
+  shape.lineTo(hw - rx, -hd);
+  shape.absellipse(hw - rx, -hd + ry, rx, ry, -Math.PI / 2, 0, false, 0);
+  // Right edge, bottom to top, then top-right fillet
+  shape.lineTo(hw, hd - ry);
+  shape.absellipse(hw - rx, hd - ry, rx, ry, 0, Math.PI / 2, false, 0);
+  // Top edge, right to left, then top-left fillet
+  shape.lineTo(-hw + rx, hd);
+  shape.absellipse(-hw + rx, hd - ry, rx, ry, Math.PI / 2, Math.PI, false, 0);
+  // Left edge, top to bottom, then bottom-left fillet closing onto the start point
+  shape.lineTo(-hw, -hd + ry);
+  shape.absellipse(-hw + rx, -hd + ry, rx, ry, Math.PI, Math.PI * 1.5, false, 0);
   shape.closePath();
 
   const geo = new THREE.ExtrudeGeometry(shape, {
@@ -575,8 +618,35 @@ function buildStandFootPlate(w: number, d: number, h: number): THREE.BufferGeome
     bevelThickness: 0.0015,
     bevelSize: 0.0015,
     bevelSegments: 2,
+    curveSegments: 12,
   });
   geo.rotateX(-Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Grey sheet-metal hood of the mated RP14 plug: a flat rounded rectangular shell
+ * extruded rearward from the panel plane, with soft bevels all round and a short
+ * rear face so the cord can leave through its small end wall.
+ */
+function buildRp14ShroudGeometry(
+  width: number,
+  height: number,
+  depth: number,
+): THREE.BufferGeometry {
+  const bevel = 0.001;
+  const shape = createRoundedRectShape(width - bevel * 2, height - bevel * 2, height * 0.38);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: depth - bevel * 2,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 2,
+    curveSegments: 8,
+  });
+  // Extrusion runs along +Z; flip it so the hood reaches rearward (-Z) from the panel.
+  geo.translate(0, 0, -(depth - bevel));
   geo.computeVertexNormals();
   return geo;
 }
@@ -1350,12 +1420,21 @@ export function buildIE15Terminal(
     }),
   );
 
-  const matCordTan = trackMat(
+  const matCordPvc = trackMat(
     new THREE.MeshStandardMaterial({
       name: 'IE15_Keyboard_Cord',
-      color: 0xb79b68, // warm aged PVC jacket (photo dadf4937!)
-      roughness: 0.68,
+      color: 0xd9d7cd, // white matte PVC jacket, slightly aged
+      roughness: 0.82,
       metalness: 0.02,
+    }),
+  );
+
+  const matShroudGrey = trackMat(
+    new THREE.MeshStandardMaterial({
+      name: 'IE15_RP14_Shroud_Grey_Metal',
+      color: 0x8e9291, // grey sheet-metal plug hood
+      roughness: 0.45,
+      metalness: 0.58,
     }),
   );
 
@@ -1427,12 +1506,15 @@ export function buildIE15Terminal(
   });
 
   const baseMidY = BASE_FEET_H + BASE_H / 2;
-  // Solid inner dark core filling the mid-seam & sealing both ends
+  // Solid inner dark core filling the mid-seam and sealing both ends. Its front face
+  // stops behind the recessed faceplate so the two dark surfaces never z-fight, and the
+  // ring it leaves around the plate reads as the shadowed edge of the shell opening.
   const baseCore = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(BASE_W - 0.014, BASE_H - 0.012, BASE_D - 0.012)),
+    trackGeo(new THREE.BoxGeometry(BASE_W - 0.014, BASE_H - 0.012, BASE_D - 0.016)),
     matDeepCavity,
   );
-  baseCore.position.set(0, baseMidY, BASE_CENTER_Z);
+  baseCore.name = 'Base_Unit_Core';
+  baseCore.position.set(0, baseMidY, BASE_CENTER_Z - 0.002);
   baseGroup.add(baseCore);
 
   const baseUpper = new THREE.Mesh(
@@ -1470,13 +1552,21 @@ export function buildIE15Terminal(
     baseGroup.add(vent);
   });
 
-  // Recessed matte black front faceplate inset inside the rounded olive rim
+  // Recessed matte black front faceplate inset inside the rounded olive rim.
+  // The whole front-panel assembly (plate, screws, badge and power button) has to sit
+  // BEHIND the shell front plane (rim Z): whatever stood proud of the rim showed up as
+  // black "tails" in the corners and as a step in the parting seam of the two half-shells.
+  // The 6 mm recess gives the power button room to stand out and still latch inward.
+  const baseRimZ = BASE_CENTER_Z + BASE_D / 2; // shell front plane (0.122 m)
+  const baseFrontRecess = 0.006;
+  const baseFrontThick = 0.008;
+  const baseFrontFaceZ = baseRimZ - baseFrontRecess; // visible face, 6 mm behind the rim
   const baseFront = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(BASE_W - 0.022, BASE_H - 0.020, 0.008)),
+    trackGeo(new THREE.BoxGeometry(BASE_W - 0.022, BASE_H - 0.020, baseFrontThick)),
     matDarkPanel,
   );
   baseFront.name = 'Base_Unit_Front_Panel';
-  baseFront.position.set(0, baseMidY, BASE_CENTER_Z + BASE_D / 2 - 0.002);
+  baseFront.position.set(0, baseMidY, baseFrontFaceZ - baseFrontThick / 2);
   baseFront.receiveShadow = true;
   baseGroup.add(baseFront);
 
@@ -1489,13 +1579,16 @@ export function buildIE15Terminal(
   ].forEach(([sx, sy]) => {
     const screw = new THREE.Mesh(screwGeo, matChrome);
     screw.rotation.x = Math.PI / 2;
-    screw.position.set(sx, sy, BASE_CENTER_Z + BASE_D / 2 + 0.003);
+    // Ride on the recessed faceplate (same 1 mm embedment, 3 mm proud of it).
+    screw.position.set(sx, sy, baseFrontFaceZ + 0.001);
     baseGroup.add(screw);
   });
 
-  // White-bordered "СЕТЬ" badge + red illuminated switch (photo 1 & 4!)
+  // White-bordered "POWER" badge + red illuminated rocker switch (photo 1 & 4!)
+  // Compact 48 x 15 mm plate (matches the 3.2:1 badge canvas) sitting in the upper-right
+  // corner of the front panel, clear of the panel screws and the shell corner radii.
   const powerBadge = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(0.072, 0.024)),
+    trackGeo(new THREE.PlaneGeometry(0.048, 0.015)),
     trackMat(
       new THREE.MeshStandardMaterial({
         map: trackTex(createPowerBadgeTexture()),
@@ -1504,17 +1597,32 @@ export function buildIE15Terminal(
       }),
     ),
   );
-  powerBadge.position.set(0.146, BASE_FEET_H + BASE_H * 0.56, BASE_CENTER_Z + BASE_D / 2 + 0.0035);
+  powerBadge.name = 'IE15_Power_Badge';
+  powerBadge.position.set(0.176, BASE_FEET_H + BASE_H * 0.72, baseFrontFaceZ + 0.0015);
   baseGroup.add(powerBadge);
 
-  const powerSwitch = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.018, 0.017, 0.011)),
+  // Horizontal 14 x 8 mm latching push button in the free right side of the badge frame.
+  // Square to the panel: released its cap stops 1 mm behind the shell rim, latched
+  // (power on) it sinks 3 mm and stays 0.5 mm proud of the badge plane, so the button
+  // stays readable in both states and never breaks the rim silhouette.
+  const powerButtonDepth = 0.006;
+  const powerButtonMesh = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.014, 0.008, powerButtonDepth)),
     matPowerRed,
   );
-  powerSwitch.name = 'Power_Switch_Rocker';
-  powerSwitch.position.set(0.170, BASE_FEET_H + BASE_H * 0.56, BASE_CENTER_Z + BASE_D / 2 + 0.0065);
-  powerSwitch.rotation.x = -0.18;
-  baseGroup.add(powerSwitch);
+  powerButtonMesh.name = 'IE15_Power_Button';
+  const powerButtonRestFaceZ = baseRimZ - 0.001;
+  const powerButtonRestZ = powerButtonRestFaceZ - powerButtonDepth / 2;
+  powerButtonMesh.position.set(0.189, BASE_FEET_H + BASE_H * 0.72, powerButtonRestZ);
+  powerButtonMesh.userData.controlId = 'IE15_POWER';
+  baseGroup.add(powerButtonMesh);
+  const powerButton: IE15PowerButtonHandle = {
+    mesh: powerButtonMesh,
+    restZ: powerButtonRestZ,
+    travel: 0.003,
+    currentPress: 0,
+    targetPress: 0,
+  };
 
   const rearPlate = new THREE.Mesh(
     trackGeo(new THREE.PlaneGeometry(0.18, 0.052)),
@@ -1537,7 +1645,7 @@ export function buildIE15Terminal(
   standGroup.name = 'IE15_Monitor_Stand';
   root.add(standGroup);
 
-  // Wide chamfered octagonal turntable base sitting flush on y = BASE_TOP_Y
+  // Wide rounded-corner turntable base sitting flush on y = BASE_TOP_Y
   const footPlate = new THREE.Mesh(
     trackGeo(buildStandFootPlate(0.355, 0.205, STAND_PLATE_THICK)),
     matBracket,
@@ -1891,18 +1999,89 @@ export function buildIE15Terminal(
   brightnessLabel.position.set(stripX, -0.095, bezelZ + 0.012);
   monitorHead.add(brightnessLabel);
 
-  // Rear black video cable arching cleanly from right side of base unit, underneath HV cover, into rear D-sub
+  // Rear video socket on the back face of the electronics unit: the cord must leave the
+  // unit strictly from behind, never through the right side bulkhead.
+  const videoSocket = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.030, 0.016, 0.010)),
+    matBezelRubber,
+  );
+  videoSocket.name = 'Base_Unit_Rear_Video_Socket';
+  videoSocket.position.set(0.105, BASE_FEET_H + BASE_H * 0.53, BASE_CENTER_Z - BASE_D / 2 - 0.005);
+  baseGroup.add(videoSocket);
+
+  // Rear-panel RP14 flat two-row socket: the keyboard cord plugs in here. The mated plug
+  // is shrouded by a grey sheet-metal hood with rounded edges, and the cord leaves through
+  // the hood's small end wall close to its rear (contact-free) edge.
+  const rp14Socket = new THREE.Group();
+  rp14Socket.name = 'Base_Unit_Rear_RP14_Connector';
+  rp14Socket.position.set(RP14_CONNECTOR_X, RP14_CONNECTOR_Y, RP14_CONNECTOR_Z);
+  baseGroup.add(rp14Socket);
+
+  // Grey mounting flange pressed flat against the rear wall
+  const rp14Flange = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.066, 0.021, 0.0026)),
+    matShroudGrey,
+  );
+  rp14Flange.position.z = -0.0013;
+  rp14Socket.add(rp14Flange);
+
+  // Flat two-row insulator block with two brass contact strips
+  const rp14Insulator = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.050, 0.013, 0.0050)),
+    matBezelRubber,
+  );
+  rp14Insulator.position.z = -0.0045;
+  rp14Socket.add(rp14Insulator);
+
+  const rp14ContactRowGeo = trackGeo(new THREE.BoxGeometry(0.041, 0.0018, 0.0042));
+  [-0.0032, 0.0032].forEach((rowY) => {
+    const row = new THREE.Mesh(rp14ContactRowGeo, matBrass);
+    row.position.set(0, rowY, -0.0050);
+    rp14Socket.add(row);
+  });
+
+  // Grey sheet-metal hood shrouding the mated plug, rounded edges all round
+  const rp14Shroud = new THREE.Mesh(
+    trackGeo(buildRp14ShroudGeometry(RP14_SHROUD_HALF_W * 2, 0.016, RP14_SHROUD_DEPTH)),
+    matShroudGrey,
+  );
+  rp14Shroud.name = 'RP14_Plug_Shroud';
+  rp14Shroud.castShadow = true;
+  rp14Socket.add(rp14Shroud);
+
+  // White PVC strain-relief boot leaving the hood's small end wall, near its rear edge
+  const rp14Boot = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.0048, 0.0066, 0.0110, 16)),
+    matCordPvc,
+  );
+  rp14Boot.name = 'RP14_Cord_Boot';
+  rp14Boot.rotation.z = -Math.PI / 2; // +Y (r4.8, cord side) -> +X
+  rp14Boot.position.set(
+    RP14_SHROUD_HALF_W + 0.0040,
+    0,
+    (RP14_CORD_EXIT_Z - RP14_CONNECTOR_Z),
+  );
+  rp14Socket.add(rp14Boot);
+
+  // Rear black video cable rising from the base rear socket up to the monitor rear D-sub connector
   const videoCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(BASE_W / 2 - 0.012, BASE_TOP_Y - 0.008, BASE_CENTER_Z + 0.02),
-    new THREE.Vector3(BASE_W / 2 + 0.016, BASE_TOP_Y + 0.055, -0.08),
-    new THREE.Vector3(MON_REAR_W / 2 + 0.018, 0.165, -0.265),
-    new THREE.Vector3(0.04, 0.172, -0.295),
-    new THREE.Vector3(-rearFlatW * 0.29, MONITOR_PIVOT_Y + lowerY - 0.012, MONITOR_PIVOT_Z + MON_REAR_Z - 0.006),
+    new THREE.Vector3(0.105, BASE_FEET_H + BASE_H * 0.53, BASE_CENTER_Z - BASE_D / 2 - 0.002),
+    new THREE.Vector3(0.105, BASE_FEET_H + BASE_H * 0.53, BASE_CENTER_Z - BASE_D / 2 - 0.024),
+    new THREE.Vector3(0.128, BASE_FEET_H + BASE_H * 0.53 + 0.012, -0.288),
+    new THREE.Vector3(0.150, 0.120, -0.296),
+    new THREE.Vector3(0.050, 0.170, -0.300),
+    new THREE.Vector3(-0.060, 0.202, -0.296),
+    new THREE.Vector3(
+      -rearFlatW * 0.29,
+      MONITOR_PIVOT_Y + lowerY - 0.012,
+      MONITOR_PIVOT_Z + MON_REAR_Z - 0.002,
+    ),
   ]);
   const videoCable = new THREE.Mesh(
-    trackGeo(new THREE.TubeGeometry(videoCurve, 26, 0.0060, 10, false)),
+    trackGeo(new THREE.TubeGeometry(videoCurve, 30, 0.0060, 10, false)),
     matRubber,
   );
+  videoCable.name = 'IE15_Video_Cord';
   videoCable.castShadow = true;
   root.add(videoCable);
 
@@ -2000,29 +2179,39 @@ export function buildIE15Terminal(
     deckPlane.add(lens);
   }
 
-  // Rear shielded D-sub connector + warm beige/tan jacketed cable (photo dadf4937!)
-  const dsub = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.046, 0.016, 0.024)),
-    trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xb2ada0,
-        roughness: 0.44,
-        metalness: 0.35,
-      }),
-    ),
+  // Round PVC strain-relief boot on the keyboard rear wall — the long cord leaves here
+  const kbCordBoot = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.0074, 0.0056, 0.0115, 20)),
+    matCordPvc,
   );
-  dsub.position.set(0.02, KB_REAR_H - 0.018, -KB_D / 2 - 0.011);
-  kbGroup.add(dsub);
+  kbCordBoot.name = 'Keyboard_Cord_Strain_Relief';
+  kbCordBoot.rotation.x = Math.PI / 2; // +Y (r7.4) faces the panel, -Y (r5.6) faces the cord
+  kbCordBoot.position.set(KEYBOARD_CORD_EXIT_X, 0.0295, -KB_D / 2 - 0.006);
+  kbGroup.add(kbCordBoot);
 
+  // Long white PVC keyboard cord: it leaves the keyboard rear, runs along the right flank
+  // of the electronics unit (~1 cm off the wall) and plugs into the rear-panel RP14 hood
+  // through the small end wall of the hood. The spine sags ~5 mm onto the desk, so no
+  // tube segment can pierce either enclosure and nothing drops through the desktop.
   const kbCordCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.02, KB_REAR_H - 0.018, KB_CENTER_Z - KB_D / 2 - 0.022),
-    new THREE.Vector3(0.02, KB_REAR_H - 0.026, 0.132),
-    new THREE.Vector3(0.035, 0.036, 0.118),
+    new THREE.Vector3(KEYBOARD_CORD_EXIT_X, 0.0295, KB_CENTER_Z - KB_D / 2 - 0.010),
+    new THREE.Vector3(KEYBOARD_CORD_EXIT_X + 0.017, 0.0200, KB_CENTER_Z - KB_D / 2 - 0.013),
+    new THREE.Vector3(KEYBOARD_CORD_EXIT_X + 0.0425, 0.0125, KB_CENTER_Z - KB_D / 2 - 0.0145),
+    new THREE.Vector3(BASE_W / 2 + 0.012, 0.0108, 0.1120),
+    new THREE.Vector3(BASE_W / 2 + 0.0128, 0.0102, 0.0500),
+    new THREE.Vector3(BASE_W / 2 + 0.0128, 0.0102, -0.0600),
+    new THREE.Vector3(BASE_W / 2 + 0.0112, 0.0112, -0.1800),
+    new THREE.Vector3(BASE_W / 2 - 0.0020, 0.0165, RP14_CONNECTOR_Z - 0.0100),
+    new THREE.Vector3(0.2200, 0.0260, RP14_CONNECTOR_Z - 0.0490),
+    new THREE.Vector3(0.2150, 0.0430, RP14_CONNECTOR_Z - 0.0390),
+    new THREE.Vector3(RP14_CORD_EXIT_X + 0.0120, RP14_CORD_EXIT_Y, RP14_CORD_EXIT_Z - 0.0050),
+    new THREE.Vector3(RP14_CORD_EXIT_X + 0.0040, RP14_CORD_EXIT_Y, RP14_CORD_EXIT_Z),
   ]);
   const kbCord = new THREE.Mesh(
-    trackGeo(new THREE.TubeGeometry(kbCordCurve, 14, 0.0055, 8, false)),
-    matCordTan,
+    trackGeo(new THREE.TubeGeometry(kbCordCurve, 96, KEYBOARD_CORD_RADIUS, 10, false)),
+    matCordPvc,
   );
+  kbCord.name = 'IE15_Keyboard_Cord';
   kbCord.castShadow = true;
   root.add(kbCord);
 
@@ -2038,7 +2227,7 @@ export function buildIE15Terminal(
   deckPlane.add(funcGroup, mainGroup, numpadGroup, cursorGroup);
 
   const keys = new Map<string, IE15KeyHandle>();
-  const keyHitMeshes: THREE.Object3D[] = [];
+  const keyHitMeshes: THREE.Object3D[] = [powerButtonMesh];
 
   const keyHeight = 0.0108;
   const keyLeftX = -KB_W / 2 + 0.022;
@@ -2127,7 +2316,6 @@ export function buildIE15Terminal(
   const applyScreenOutput = () => {
     screenMaterial.emissiveIntensity = powerOn ? 0.96 * brightness : 0.0;
     screenMaterial.color.setHex(powerOn ? 0x000000 : 0x101611);
-    powerSwitch.rotation.x = powerOn ? -0.18 : 0.18;
     matPowerRed.emissiveIntensity = powerOn ? 0.45 : 0.04;
     brightnessKnob.rotation.z = THREE.MathUtils.lerp(-1.2, 1.2, brightness / 1.4);
   };
@@ -2152,6 +2340,7 @@ export function buildIE15Terminal(
     crtRollBandMaterial,
     keys,
     keyHitMeshes,
+    powerButton,
     setIndicators,
     setPowerOn: (on: boolean) => {
       powerOn = on;

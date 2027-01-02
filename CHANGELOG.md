@@ -4,6 +4,11 @@ All notable changes to the Racks 3D companion are documented here.
 
 ## [Unreleased]
 
+- fix: the 15IE-00-013 electronics unit front black panel and the hardware bolted to it — the four corner screws, the "СЕТЬ" badge and the red power button — sit recessed inside the rounded olive shell, so no black slivers peek past the light body in the corners and the parting seam between the two half-shells stays flat, while the power button still stands proud of the panel and latches flush
+- test: 15IE-00-013 front panel regression check (no part of the base unit stands proud of the shell rim plane or outside the rounded casing silhouette, the dark core clears the faceplate, and the power button stays proud of the badge both released and latched)
+- fix: the 15IE-00-013 monitor stand base plate has rolled corner fillets instead of sharp chamfered cuts, so the turntable plate under the monitor reads as the rounded plate of the real 15IE-00-013 while its size, footprint and seating stay unchanged
+- fix: the 15IE-00-013 power "СЕТЬ" control is a compact rectangular push button on a smaller badge, set higher and further right on the electronics unit front panel, and a mouse click on it toggles the terminal power
+- fix: the 15IE-00-013 keyboard connects to the electronics unit with a long PVC-sheathed cord that leaves the keyboard and runs behind the casing into the RP14 rear socket instead of a short rectangular plug
 - fix: the LP11 fanfold paper now runs the whole paper path — the lower feed sheet and the rear drape scroll with the printed web (green-bar stripes, tractor pin holes and the 66-line form perforation), the printed lines continue over the exit crest and down the drape to the collection basket, the crest is one continuous 45 mm bend, and the landing point rides on the output stack as it grows
 - fix: the LP11 paper sheets render from both sides and the printed drape carries a blank paper back face, so the sheet no longer disappears at a grazing angle
 - test: LP11 paper path regression checks (feed sheets scroll and loop cleanly, the drape carries the live printed canvas aligned with the web's top row, the crest seam stays tangent, the landing point follows the output stack, and every paper surface is double-sided)
@@ -94,3 +99,5 @@ All notable changes to the Racks 3D companion are documented here.
 - change: VT52 and VT100 now stand on desks with legs at operator height instead of resting on the room floor
 - fix: VT100 now shows its own VT100 welcome text instead of the VT52 demo buffer
 - test: demo buffer regression tests for the VT52 and VT100 terminal models
+- fix: the 15IE-00-013 monitor cord now leaves a rear video socket on the electronics unit, sweeps behind the base and rises into the monitor rear connector instead of cutting through the right flank of the unit
+- test: 15IE-00-013 monitor cord regression check (every cord vertex stays behind the base rear plane, never exits through the flank, and reaches the monitor D-sub from outside the shell)
